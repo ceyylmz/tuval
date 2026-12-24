@@ -36,7 +36,7 @@ function editBox(t, text, b) {
   if (b.type === 'countdown' && /ilerleme|çubu/.test(t)) return up({ showProgress: !/kaldır|gizle/.test(t) }, 'İlerleme çubuğu ekledim.');
   if (/büyü|genişlet/.test(t)) return up({ w: Math.min(12, b.w + 2), h: Math.min(12, b.h + 1) }, 'Büyüttüm.');
   if (/küçül|daralt/.test(t)) return up({ w: Math.max(2, b.w - 1), h: Math.max(2, b.h - 1) }, 'Küçülttüm.');
-  let m = /(?:başlı[kğ]\S*|ad\S*)\s*:\s*(.+)$/i.exec(text);
+  let m = /(?:başlı[kğ]\S*|title|ad\S*)\s*:\s*(.+)$/i.exec(text);
   if (m) return up({ title: m[1].trim() }, 'Başlığı değiştirdim.');
   if (b.type === 'todo' && (m = /ekle\S*\s*:\s*(.+)$/is.exec(text))) return up({ items: [...b.items, ...splitItems(m[1]).map(x => ({ t: x, done: false }))] }, 'Listeye ekledim.');
   if (b.type === 'progress' && (m = /%?\s*(\d{1,3})/.exec(t))) return up({ percent: Math.min(100, +m[1]) }, 'Yüzdeyi güncelledim.');
@@ -45,7 +45,8 @@ function editBox(t, text, b) {
   return null;
 }
 
-const ALIAS = { countdown: /geri ?say/, todo: /yapılacak|görev|liste/, weather: /hava/, clock: /(^|\s)saat/, chart: /grafi/, link: /bağlantı|link/, progress: /ilerleme/, timer: /zamanlayıcı|pomodoro/, stat: /sayı/, note: /(^|\s)not/ };
+const HEAD = /(^|\s)(başlı[kğ]|title|heading)/;
+const ALIAS = { heading: HEAD, countdown: /geri ?say/, todo: /yapılacak|görev|liste/, weather: /hava/, clock: /(^|\s)saat/, chart: /grafi/, link: /bağlantı|link/, progress: /ilerleme/, timer: /zamanlayıcı|pomodoro/, stat: /sayı/, note: /(^|\s)not/ };
 
 export function localParse(text, { boxes = [], targetId = null, now = isoLocal(new Date()) } = {}) {
   text = text.trim(); const t = lower(text);
@@ -69,6 +70,12 @@ export function localParse(text, { boxes = [], targetId = null, now = isoLocal(n
   if ((m = /https?:\/\/\S+/i.exec(text))) {
     let host = 'Bağlantı'; try { host = new URL(m[0]).hostname.replace(/^www\./, ''); } catch {}
     return mk({ type: 'link', title: host, url: m[0], ...color }, 'Bağlantı kutusu hazır.');
+  }
+  // "başlık ekle", "title ekle: Merhaba", "Merhaba Ceyda diye başlık koy"
+  if (HEAD.test(t) && !/geri ?say|grafi|yapılacak/.test(t)) {
+    const quoted = /["“”'](.+?)["“”']/.exec(text), named = /^(.+?)\s+(?:diye|yazan|adında)\s/iu.exec(text);
+    const title = (after || quoted?.[1] || named?.[1] || '').trim().slice(0, 80);
+    return mk({ type: 'heading', title: title || 'Başlık', ...color }, title ? 'Başlık hazır.' : 'Başlık hazır. Üstüne tıklayıp yazısını değiştirebilirsin.');
   }
   if (/geri ?say|kaç gün/.test(t)) {
     const target = parseDate(text, now);
@@ -97,9 +104,9 @@ export function localParse(text, { boxes = [], targetId = null, now = isoLocal(n
   }
   if (/ilerleme|hedef/.test(t) && (m = /%\s*(\d{1,3})|(\d{1,3})\s*%|yüzde\s*(\d{1,3})|:\s*(\d{1,3})/.exec(t)))
     return mk({ type: 'progress', title: 'İlerleme', percent: Math.min(100, +(m[1] || m[2] || m[3] || m[4])), ...color }, 'İlerleme kutusu hazır.');
-  if (/yapılacak|görev|alışveriş listesi|to-?do/.test(t))
+  if (/yapılacak|görev|(^|\s)liste|to[- ]?do/.test(t))
     return mk({ type: 'todo', title: /alışveriş/.test(t) ? 'Alışveriş listesi' : /bugün/.test(t) ? 'Bugün yapılacaklar' : 'Yapılacaklar', items: splitItems(after).map(x => ({ t: x, done: false })), ...color }, 'Liste hazır.');
-  if (/(^|\s)not(\s|u|:|$)/.test(t))
+  if (/(^|\s)(not(\s|u|:|$)|yazı|metin)/.test(t))
     return mk({ type: 'note', title: 'Not', text: after || 'Buraya yaz…', ...color }, 'Not hazır.');
   if ((m = /(bütçe|sayı|skor)\S*[^\d]*([\d.,]+)\s*(tl|₺|\$|€)?/.exec(t)))
     return mk({ type: 'stat', title: cap(m[1]), value: m[2], ...(m[3] ? { unit: m[3] === 'tl' ? '₺' : m[3] } : {}), ...color }, 'Sayı kutusu hazır.');

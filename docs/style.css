@@ -46,6 +46,11 @@ main{flex:1;overflow:auto;padding:16px 16px 40px}
 .big small{font-size:.45em;font-weight:600;margin:0 .3em 0 .1em;letter-spacing:0}
 .sub{font-size:13px;opacity:.8}
 .note{border:0;background:none;resize:none;flex:1;width:100%;font:inherit;color:inherit;padding:0;cursor:text}
+.box[data-type=heading]>h3{display:none}
+.box[data-type=heading].c-beyaz{background:transparent;box-shadow:none}
+.box[data-type=heading]:hover,.box[data-type=heading]:focus-within{outline:1.5px dashed var(--line)}
+.box[data-type=heading].preview{outline:3px dashed var(--coral)}
+.headline{border:0;background:none;width:100%;padding:0;cursor:text;font:800 clamp(24px,min(9cqw,50cqh),64px)/1.2 "Inter Tight",Inter,sans-serif;letter-spacing:-.02em;text-overflow:ellipsis}
 .top{justify-content:flex-start}
 .todo{list-style:none;margin:0;padding:0}
 .todo label{display:flex;gap:9px;padding:4px 0;cursor:pointer;overflow-wrap:anywhere}

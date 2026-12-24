@@ -5,6 +5,7 @@ export const COLS = 12;
 export const LIMITS = { w: [2, 12], h: [2, 12] };
 
 export const CATALOG = {
+  heading:   { name: 'Başlık',          w: 6, h: 2, color: 'beyaz', required: [] },
   note:      { name: 'Not',             w: 3, h: 3, color: 'sari',  required: ['text'] },
   todo:      { name: 'Yapılacaklar',    w: 3, h: 4, color: 'yesil', required: ['items'] },
   countdown: { name: 'Geri sayım',      w: 4, h: 3, color: 'koyu',  required: [] },
@@ -30,7 +31,7 @@ export const RESPONSE_SCHEMA = {
       type: 'object',
       properties: {
         type: { type: 'string', enum: TYPES },
-        title: S('Kısa başlık'),
+        title: S('Kısa başlık; heading tipinde ekranda görünen büyük yazı'),
         color: { type: 'string', enum: COLORS },
         w: { type: 'integer', minimum: 2, maximum: 12 },
         h: { type: 'integer', minimum: 2, maximum: 12 },
@@ -82,6 +83,7 @@ const CHECK = {
   minutes: v => Number.isInteger(v) && v >= 1 && v <= 600,
 };
 const FIELDS = {
+  heading: [],
   note: ['text'], todo: ['items'], countdown: ['target', 'start', 'showProgress'], clock: ['timezone'],
   weather: ['city'], chart: ['chartType', 'labels', 'values', 'unit'], link: ['url'],
   progress: ['percent'], stat: ['value', 'unit'], timer: ['minutes'],

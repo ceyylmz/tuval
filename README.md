@@ -42,7 +42,7 @@ flowchart LR
   B -.-> S
 ```
 
-LLM HTML ya da kod üretmez. `docs/schema.js` içindeki 10 bileşenden birini seçer ve alanlarını doldurur: not, yapılacaklar, geri sayım, saat, hava durumu, grafik, bağlantı, ilerleme, sayı, zamanlayıcı. Çıktı hem sunucuda hem tarayıcıda aynı şemayla doğrulanır; uymayan reddedilir. Metinler `textContent` ile yazılır, sayfada sıkı bir CSP vardır.
+LLM HTML ya da kod üretmez. `docs/schema.js` içindeki 11 bileşenden birini seçer ve alanlarını doldurur: başlık, not, yapılacaklar, geri sayım, saat, hava durumu, grafik, bağlantı, ilerleme, sayı, zamanlayıcı. Çıktı hem sunucuda hem tarayıcıda aynı şemayla doğrulanır; uymayan reddedilir. Metinler `textContent` ile yazılır, sayfada sıkı bir CSP vardır.
 
 Render'ın ücretsiz sunucusu boştayken uyur ve uyanması yaklaşık bir dakika sürer. Bu sırada kural tabanlı **basit mod** kısa komutları karşılar; üstteki gösterge hangi modda olduğunu söyler.
 
@@ -71,13 +71,13 @@ npm run web             # ikinci terminalde, arayüz: http://localhost:8080
 
 | Test | Komut | Sonuç |
 |---|---|---|
-| Birim: şema, golden set (basit mod), ızgara, sunucu hataları | `npm test` | 18/18 |
-| Tarayıcı: Z1–Z7 ve Z9 akışları, mobil, snapshot | `npx playwright install chromium && npm run test:e2e` | 5/5 |
+| Birim: şema, golden set (basit mod), ızgara, sunucu hataları | `npm test` | 21/21 |
+| Tarayıcı: Z1–Z7 ve Z9 akışları, mobil, snapshot | `npx playwright install chromium && npm run test:e2e` | 6/6 |
 | Golden set, gerçek model | `npm run test:golden -- https://tuval-api-ceyylmz.onrender.com` | Tip doğruluğu 19/20 |
 
-`tests/golden.json` 10 niyet ve beklenen kutu tanımını içerir. Tarayıcı testlerinde yapay zekâ ve hava durumu yanıtları sahtedir. Model, istek, şema ve `temperature: 0` sabittir; model yine de birebir aynı çıktıyı garanti etmez, bu yüzden golden testi her isteği iki kez sorup karşılaştırır. 
+`tests/golden.json` 12 niyet ve beklenen kutu tanımını içerir. Tarayıcı testlerinde yapay zekâ ve hava durumu yanıtları sahtedir. Model, istek, şema ve `temperature: 0` sabittir; model yine de birebir aynı çıktıyı garanti etmez, bu yüzden golden testi her isteği iki kez sorup karşılaştırır. 
 
-**Canlı golden sonucu** (24 Aralık 2026, 10 niyet × 2 çalıştırma, canlı siteden):
+**Canlı golden sonucu** (24 Aralık 2026, başlık eklenmeden önceki sürüm, 10 niyet × 2 çalıştırma, canlı siteden):
 
 - Doğru tip ve geçerli şema: 19/20. Kalan bir istekte Gemini üç denemede de hata döndürdü; arayüz bu durumda basit moda geçer.
 - Bütün alanlar beklendiği gibi: 18/20. Bir çalıştırmada şehir "İstanbul" yerine "Istanbul" yazıldı.

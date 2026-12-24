@@ -10,6 +10,8 @@
     { "intent": "Haftalık çalışma saati grafiği: Pzt 3, Sal 5, Çar 2", "expect": { "type": "chart", "values": [3, 5, 2] } },
     { "intent": "https://github.com/ceyylmz bağlantısını ekle", "expect": { "type": "link", "url": "https://github.com/ceyylmz" } },
     { "intent": "Kitap okuma hedefim %40, ilerleme göster", "expect": { "type": "progress", "percent": 40 } },
-    { "intent": "Saat kaç, bir saat koy", "expect": { "type": "clock" } }
+    { "intent": "Saat kaç, bir saat koy", "expect": { "type": "clock" } },
+    { "intent": "title ekle", "expect": { "type": "heading" } },
+    { "intent": "başlık ekle: Ceyda'nın sayfası", "expect": { "type": "heading", "title": "Ceyda'nın sayfası" } }
   ]
 }

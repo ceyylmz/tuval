@@ -29,6 +29,11 @@ test('basit mod: düzenleme ve silme', () => {
   assert.equal(localParse('mavi not ekle', { boxes }).action, 'create');
   assert.equal(localParse('bana şiir oku', { boxes }).action, 'none');
 });
+test('basit mod: kısa istekler', () => {
+  for (const [q, type] of [['başlık ekle', 'heading'], ['Title ekle', 'heading'], ['bir başlık koy', 'heading'], ['liste ekle', 'todo'], ['yazı ekle', 'note'], ['not ekle', 'note'], ['todo ekle', 'todo'], ['saat ekle', 'clock'], ['geri sayım ekle', 'countdown']])
+    for (const boxes of [[], [{ id: 'h', type: 'heading', title: 'Başlık', color: 'beyaz', w: 6, h: 2 }]]) { const d = validateDecision(localParse(q, { boxes, now: g.now }), boxes); assert.equal(d.action, 'create', q); assert.equal(d.box.type, type, q); }
+  assert.equal(localParse('Merhaba Ceyda diye başlık koy', {}).box.title, 'Merhaba Ceyda');
+});
 test('tarih: geçmiş gün gelecek yıla kayar', () => { assert.equal(parseDate('3 Mart 14:30', g.now), '2027-03-03T14:30'); assert.equal(parseDate('3 gün sonra', g.now), '2026-12-27T09:00'); });
 test('ızgara: çakışma kalmaz, sabit kutu yerinde durur', () => {
   const bs = [{ id: 'a', x: 0, y: 0, w: 4, h: 3 }, { id: 'b', x: 2, y: 1, w: 4, h: 3 }, { id: 'c', x: 0, y: 2, w: 6, h: 2 }], pos = settle(bs, bs[1]);

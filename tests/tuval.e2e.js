@@ -56,6 +56,10 @@ test('önizleme iyileştirilebilir, "hayır" yazınca kaybolur', async ({ page }
   await setup(page); await login(page); await say(page, 'final için geri sayım'); await expect(page.locator('.preview input')).toBeVisible();
   await say(page, 'geri sayımı mavi yap'); await expect(page.locator('.preview.c-mavi')).toHaveCount(1); await say(page, 'hayır'); await expect(page.locator('.box')).toHaveCount(0);
 });
+test('başlık: eklenir, yerinde yazılır, kalıcıdır', async ({ page }) => {
+  await setup(page); await login(page); await add(page, 'title ekle'); await page.getByLabel('Başlık metni').fill('Ceyda’nın tuvali'); await add(page, 'liste ekle');
+  await page.reload(); await expect(page.getByLabel('Başlık metni')).toHaveValue('Ceyda’nın tuvali'); await page.screenshot({ path: '/tmp/baslik.png' });
+});
 test('bozuk kayıt ve dar ekran', async ({ page }) => {
   await setup(page); await login(page); await add(page, 'Not: a'); await add(page, 'saat koy');
   await page.evaluate(() => { const k = 'tuval:canvas:ceyda', b = JSON.parse(localStorage[k]); b.push({ type: 'x' }, null); localStorage[k] = JSON.stringify(b); });

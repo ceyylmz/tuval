@@ -24,6 +24,11 @@ async function weather(city) {
 
 // ctx.save(): kutudaki değişikliği kaydeder; dönen fonksiyon (varsa) saniyede bir çağrılır.
 const R = {
+  heading(b, body, ctx) {
+    const t = el('input', { class: 'headline', value: b.title, maxLength: 80, 'aria-label': 'Başlık metni' });
+    t.oninput = () => { if (t.value.trim()) { b.title = t.value; ctx.save(); } };
+    body.append(t);
+  },
   note(b, body, ctx) {
     const t = el('textarea', { class: 'note', value: b.text, maxLength: 2000, 'aria-label': b.title });
     t.oninput = () => { if (t.value.trim()) { b.text = t.value; ctx.save(); } };
