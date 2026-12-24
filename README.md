@@ -73,9 +73,17 @@ npm run web             # ikinci terminalde, arayüz: http://localhost:8080
 |---|---|---|
 | Birim: şema, golden set (basit mod), ızgara, sunucu hataları | `npm test` | 18/18 |
 | Tarayıcı: Z1–Z7 ve Z9 akışları, mobil, snapshot | `npx playwright install chromium && npm run test:e2e` | 5/5 |
-| Golden set, gerçek model | `npm run test:golden -- https://tuval-api-ceyylmz.onrender.com` | _çalıştırınca ekle_ |
+| Golden set, gerçek model | `npm run test:golden -- https://tuval-api-ceyylmz.onrender.com` | Tip doğruluğu 19/20 |
 
-`tests/golden.json` 10 niyet ve beklenen kutu tanımını içerir. Tarayıcı testlerinde yapay zekâ ve hava durumu yanıtları sahtedir. Model, istek, şema ve `temperature: 0` sabittir; model yine de birebir aynı çıktıyı garanti etmez, bu yüzden golden testi her isteği iki kez sorup karşılaştırır. Snapshot Linux'ta alındı; başka sistemde önce `npx playwright test --update-snapshots` çalıştır.
+`tests/golden.json` 10 niyet ve beklenen kutu tanımını içerir. Tarayıcı testlerinde yapay zekâ ve hava durumu yanıtları sahtedir. Model, istek, şema ve `temperature: 0` sabittir; model yine de birebir aynı çıktıyı garanti etmez, bu yüzden golden testi her isteği iki kez sorup karşılaştırır. 
+
+**Canlı golden sonucu** (24 Aralık 2026, 10 niyet × 2 çalıştırma, canlı siteden):
+
+- Doğru tip ve geçerli şema: 19/20. Kalan bir istekte Gemini üç denemede de hata döndürdü; arayüz bu durumda basit moda geçer.
+- Bütün alanlar beklendiği gibi: 18/20. Bir çalıştırmada şehir "İstanbul" yerine "Istanbul" yazıldı.
+- İki çalıştırmada birebir aynı kutu: 4/10. Farklar çoğunlukla başlıkta (ör. "Kitap Okuma" / "Kitap Okuma Hedefi"). `temperature: 0` tek başına determinizm sağlamıyor; bu yüzden test metne değil, tip ve kritik alanlara bakıyor.
+
+Snapshot Linux'ta alındı; başka sistemde önce `npx playwright test --update-snapshots` çalıştır.
 
 ## Sınırlar
 
