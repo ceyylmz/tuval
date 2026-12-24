@@ -157,10 +157,11 @@ async function submit(text) {
 }
 function apply(d, ctx, note) {
   if (d.action === 'none') return toast(note ? `${note} ${d.reply}` : d.reply, { bad: !!note, keep: true });
-  const why = note ? `${note} Basit modla hazırladım.` : d.reply;
+  // Modelin cümlesi "sildim" gibi erken konuşabilir; onay metnini arayüz yazar
+  const why = note ? `${note} Basit modla hazırladım.` : '';
   if (d.action === 'delete') {
     if (pending?.kind === 'create' && pending.box.id === d.id) return answer(false);
-    return propose({ kind: 'delete', id: d.id }, d.reply);
+    return propose({ kind: 'delete', id: d.id }, `“${ctx.find(b => b.id === d.id).title}” kutusu tuvalden kalkacak.`);
   }
   if (d.action === 'create') {
     const box = { ...d.box, id: 'k' + crypto.randomUUID().slice(0, 8), ...findSpot(boxes, d.box.w, d.box.h) };
