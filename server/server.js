@@ -73,7 +73,7 @@ export const server = http.createServer(async (req, res) => {
       headers['access-control-allow-methods'] = 'GET, POST'; headers['access-control-allow-headers'] = 'content-type';
       return send(204);
     }
-    if (req.method === 'GET' && ['/', '/health'].includes(req.url)) return send(200, { ok: true, ai: !!process.env.GEMINI_API_KEY, model: MODEL });
+    if (req.method === 'GET' && ['/', '/health'].includes(req.url)) return send(200, { ok: true, ai: !!process.env.GEMINI_API_KEY, model: MODEL, version: (process.env.RENDER_GIT_COMMIT || 'yerel').slice(0, 7) });
     if (req.method !== 'POST' || req.url !== '/api/intent') return send(404, { error: 'Bulunamadı' });
     if (origin && !ORIGINS.includes(origin)) return send(403, { error: 'Bu siteye izin verilmiyor.' });
     const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress).split(',')[0].trim();

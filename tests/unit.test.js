@@ -32,6 +32,8 @@ test('basit mod: düzenleme ve silme', () => {
 test('basit mod: kısa istekler', () => {
   for (const [q, type] of [['başlık ekle', 'heading'], ['Title ekle', 'heading'], ['bir başlık koy', 'heading'], ['liste ekle', 'todo'], ['yazı ekle', 'note'], ['not ekle', 'note'], ['todo ekle', 'todo'], ['saat ekle', 'clock'], ['geri sayım ekle', 'countdown']])
     for (const boxes of [[], [{ id: 'h', type: 'heading', title: 'Başlık', color: 'beyaz', w: 6, h: 2 }]]) { const d = validateDecision(localParse(q, { boxes, now: g.now }), boxes); assert.equal(d.action, 'create', q); assert.equal(d.box.type, type, q); }
+  const h = [{ id: 'h', type: 'heading', title: 'Başlık', color: 'beyaz', w: 6, h: 2 }];
+  assert.equal(localParse('başlığı Merhaba yap', { boxes: h }).box.title, 'Merhaba'); assert.equal(localParse('başlığı mavi yap', { boxes: h }).box.color, 'mavi');
   assert.equal(localParse('Merhaba Ceyda diye başlık koy', {}).box.title, 'Merhaba Ceyda');
 });
 test('tarih: geçmiş gün gelecek yıla kayar', () => { assert.equal(parseDate('3 Mart 14:30', g.now), '2027-03-03T14:30'); assert.equal(parseDate('3 gün sonra', g.now), '2026-12-27T09:00'); });

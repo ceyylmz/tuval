@@ -38,6 +38,8 @@ function editBox(t, text, b) {
   if (/küçül|daralt/.test(t)) return up({ w: Math.max(2, b.w - 1), h: Math.max(2, b.h - 1) }, 'Küçülttüm.');
   let m = /(?:başlı[kğ]\S*|title|ad\S*)\s*:\s*(.+)$/i.exec(text);
   if (m) return up({ title: m[1].trim() }, 'Başlığı değiştirdim.');
+  const named = b.type === 'heading' && /^(?:başlı[kğ]\S*|title\S*)\s+(.+?)\s+(?:yap|olsun)[.!]*$/iu.exec(text);
+  if (named && !COLOR.some(([k]) => lower(named[1]) === k)) return up({ title: named[1].slice(0, 80) }, 'Başlığı değiştirdim.');
   if (b.type === 'todo' && (m = /ekle\S*\s*:\s*(.+)$/is.exec(text))) return up({ items: [...b.items, ...splitItems(m[1]).map(x => ({ t: x, done: false }))] }, 'Listeye ekledim.');
   if (b.type === 'progress' && (m = /%?\s*(\d{1,3})/.exec(t))) return up({ percent: Math.min(100, +m[1]) }, 'Yüzdeyi güncelledim.');
   const c = COLOR.find(([k]) => new RegExp(`(^|\\s)${k}`).test(t));
