@@ -62,3 +62,38 @@ test('sunucu: yalnızca izinli kaynak ve geçerli istek', async t => {
   assert.equal((await post('https://kotu.example', '{}')).status, 403); assert.equal((await post('http://localhost:8080', '{bozuk')).status, 400);
   const h = await fetch(u + '/health', { headers: { origin: 'http://localhost:8080' } }); assert.equal(h.headers.get('access-control-allow-origin'), 'http://localhost:8080');
 });
+test('komutlar: her kutu tipi komutla değişir', () => {
+  const bs = [
+    { id: 'he', type: 'heading', title: 'Başlık', color: 'beyaz', w: 6, h: 2 }, { id: 'no', type: 'note', title: 'Not', color: 'sari', w: 3, h: 3, text: 'süt al' },
+    { id: 'to', type: 'todo', title: 'Yapılacaklar', color: 'yesil', w: 3, h: 4, items: [{ t: 'spor', done: false }, { t: 'market', done: false }] },
+    { id: 'co', type: 'countdown', title: 'Final sınavı', color: 'koyu', w: 4, h: 3, target: '2027-01-15T09:00' }, { id: 'cl', type: 'clock', title: 'Saat', color: 'beyaz', w: 3, h: 2 },
+    { id: 'we', type: 'weather', title: 'İstanbul hava durumu', color: 'mavi', w: 3, h: 3, city: 'İstanbul' }, { id: 'ch', type: 'chart', title: 'Grafik', color: 'beyaz', w: 5, h: 4, chartType: 'bar', labels: ['a'], values: [1] },
+    { id: 'li', type: 'link', title: 'GitHub', color: 'beyaz', w: 3, h: 2, url: 'https://github.com' }, { id: 'pr', type: 'progress', title: 'İlerleme', color: 'beyaz', w: 4, h: 2, percent: 40 },
+    { id: 'st', type: 'stat', title: 'Bütçe', color: 'krem', w: 3, h: 2, value: '100' }, { id: 'ti', type: 'timer', title: 'Pomodoro', color: 'pembe', w: 3, h: 3, minutes: 25 }];
+  const run = (q, o = {}) => localParse(q, { boxes: bs, now: g.now, ...o });
+  for (const [q, id, want] of [
+    ['title’ı Merhaba yap', 'he', { title: 'Merhaba' }], ["title'ı Merhaba dünya olarak değiştir", 'he', { title: 'Merhaba dünya' }], ['başlığı değiştir: Selam', 'he', { title: 'Selam' }], ['başlığa Hoş geldin yaz', 'he', { title: 'Hoş geldin' }], ['titleda Merhaba yazsın', 'he', { title: 'Merhaba' }],
+    ['başlığı kırmızı yap', 'he', { color: 'kirmizi' }], ['notu yarın sınav var yap', 'no', { text: 'yarın sınav var' }], ['notta süt yerine ekmek yaz', 'no', { title: 'Not', text: 'ekmek al' }], ['notu mavi yap', 'no', { color: 'mavi' }], ['notun başlığını Alışveriş yap', 'no', { title: 'Alışveriş' }],
+    ['listeye süt ekle', 'to', { items: [...bs[2].items, { t: 'süt', done: false }] }], ['listede sporu tamamla', 'to', { items: [{ t: 'spor', done: true }, bs[2].items[1]] }], ['listeden marketi çıkar', 'to', { items: [bs[2].items[0]] }],
+    ['geri sayımı 20 Ocak 14:00 yap', 'co', { target: '2027-01-20T14:00' }], ['final sınavını büyüt', 'co', { w: 6, h: 4 }], ['saati Londra yap', 'cl', { timezone: 'Europe/London', title: 'Londra' }], ['havayı Ankara yap', 'we', { city: 'Ankara', title: 'Ankara hava durumu' }],
+    ['grafiği çizgi yap', 'ch', { chartType: 'line' }], ['grafiği değiştir: Oca 5, Şub 8', 'ch', { labels: ['Oca', 'Şub'], values: [5, 8] }], ['linki youtube.com yap', 'li', { url: 'https://youtube.com', title: 'youtube.com' }], ['ilerlemeyi %70 yap', 'pr', { percent: 70 }],
+    ['bütçeyi 15000 tl yap', 'st', { value: '15000', unit: '₺' }], ['pomodoroyu 50 dakika yap', 'ti', { minutes: 50 }]]) {
+    const d = run(q); assert.equal(d.action, 'update', q + ' ' + JSON.stringify(d)); assert.equal(d.id, id, q); assert.deepEqual(d.box, want, q); assert.equal(validateDecision(d, bs).ok, true, q); assert.equal(d.sure, true);
+  }
+  for (const [q, id, action] of [['başlığı sil', 'he', 'delete'], ['notu kopyala', 'no', 'duplicate'], ['title’ı değiştir', 'he', 'focus'], ['titleda bunu değiştir', 'he', 'focus'], ['grafiği en üste taşı', 'ch', 'move'], ['başlığı ortala', 'he', 'move']]) { const d = run(q); assert.equal(d.action, action, q + JSON.stringify(d)); assert.equal(d.id, id, q); }
+  assert.deepEqual(run('notu sağa taşı').dirs, ['right']); assert.deepEqual(run('bunu mavi yap', { lastId: 'ti' }).id, 'ti'); assert.equal(run('bunu sil', { lastId: 'no' }).id, 'no'); assert.equal(run('büyüt', { lastId: 'no' }).id, 'no');
+  assert.equal(run('Selam', { targetId: 'he', awaiting: true }).box.title, 'Selam'); assert.equal(run('geri al').action, 'undo'); assert.equal(run('hepsini sil').action, 'clear');
+});
+test('komutlar: kutu yoksa bildirir ve ekler', () => {
+  const d = localParse('title’ı Merhaba yap', { now: g.now }); assert.equal(d.action, 'create'); assert.equal(d.box.title, 'Merhaba'); assert.match(d.notice, /yoktu/); assert.equal(validateDecision(d).ok, true);
+  for (const q of ['title’ı değiştir', 'notu düzenle', 'listeye süt ekle', 'havayı Ankara yap', 'grafiği büyüt', 'saati Londra yap']) { const r = localParse(q, { now: g.now }); assert.equal(r.action, 'create', q + JSON.stringify(r)); assert.ok(r.notice, q); assert.equal(validateDecision(r).ok, true, q); }
+  assert.equal(localParse('başlığı sil', {}).action, 'none'); assert.equal(localParse('bunu mavi yap', {}).action, 'none');
+  for (const q of ['bir başlık ekle', 'mavi bir not yap', 'grafik ekle', 'hava durumu ekle', 'link ekle', 'sayı ekle', 'ilerleme ekle']) assert.equal(localParse(q, { now: g.now }).notice, undefined, q);
+});
+test('yan paneldeki her örnek komut çalışır', async () => {
+  const { ADD, GENERAL, BY_TYPE } = await import('../docs/commands.js'); const { CATALOG, DEFAULTS } = await import('../docs/schema.js');
+  for (const q of ADD) { const d = localParse(q, { now: g.now }); assert.equal(d.action, 'create', q); assert.equal(d.notice, undefined, q); assert.equal(validateDecision(d).ok, true, q); }
+  for (const [type, list] of Object.entries(BY_TYPE)) { const c = CATALOG[type], b = { id: 'x', type, title: c.name, color: c.color, w: c.w, h: c.h, ...DEFAULTS[type] };
+    for (const q of [...list, ...GENERAL[0][1]]) { const d = localParse(q, { boxes: [b], lastId: 'x', now: g.now }); assert.ok(['update', 'move', 'duplicate', 'delete'].includes(d.action), `${type}: ${q} ${JSON.stringify(d)}`); if (d.action === 'update') assert.equal(validateDecision(d, [b]).ok, true, type + q); } }
+  assert.equal(Object.keys(BY_TYPE).length, Object.keys(CATALOG).length);
+});

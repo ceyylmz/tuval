@@ -20,12 +20,20 @@ _Görüntüler otomatik testten alınmıştır; hava durumu değerleri örnek ve
 | Z1 Giriş | Kullanıcı adı + PIN ile yerel oturum. Her kullanıcı kendi tuvalini görür |
 | Z2 Boş tuval | İlk girişte hiçbir kutu yok |
 | Z3 Niyetten kutu | Yazıyla ya da Web Speech API ile sesle |
-| Z4 Onay | Kutu kesikli çerçeveyle önizlenir; Evet saklar, Hayır kaldırır |
+| Z4 Onay | Yeni kutu kesikli çerçeveyle önizlenir; Evet saklar, Hayır kaldırır |
 | Z5 Pin, taşı, boyutlandır | 12 sütunlu ızgara; fareyle ya da ok tuşlarıyla (Shift: boyut) |
-| Z6 Düzenle, sil | ✎ ile kutuyu seçip iste ya da adıyla söyle. ✕ ile sil, "Geri al" var |
+| Z6 Düzenle, sil | Komutla: "başlığı Merhaba yap", "bunu mavi yap", "listeye süt ekle", "notu sil". Değişiklik hemen uygulanır, "geri al" ile döner. İstenen kutu yoksa bildirilir ve yenisi önerilir |
 | Z7 Kalıcılık | localStorage; konum, boyut ve içerik korunur |
 | Z8 Canlı yayın | GitHub Pages |
 | Z9 Hata yönetimi | Zaman aşımı, API hatası ve şemaya uymayan çıktı anlaşılır mesaja çevrilir, tuval bozulmaz |
+
+## Komutlar ve bileşenler
+
+| Komutlar | Bileşen kütüphanesi |
+|---|---|
+| ![Komut paneli](ekran-goruntuleri/komutlar.png) | ![Bileşen kütüphanesi](ekran-goruntuleri/bilesenler.png) |
+
+Yan panelde seçili kutuya göre değişen örnek komutlar ve tıklanabilen ya da sürüklenebilen 11 bileşen var. Net komutları (`docs/local.js`) kurallar anında uygular; serbest istekler yapay zekâya gider. Böylece "bunu sil" gibi bir komut her seferinde aynı sonucu verir ve kota harcamaz.
 
 ## Mimari: decision, not generate
 
@@ -71,8 +79,8 @@ npm run web             # ikinci terminalde, arayüz: http://localhost:8080
 
 | Test | Komut | Sonuç |
 |---|---|---|
-| Birim: şema, golden set (basit mod), ızgara, sunucu hataları | `npm test` | 21/21 |
-| Tarayıcı: Z1–Z7 ve Z9 akışları, mobil, snapshot | `npx playwright install chromium && npm run test:e2e` | 7/7 |
+| Birim: şema, golden set (basit mod), ızgara, sunucu hataları | `npm test` | 24/24 |
+| Tarayıcı: Z1–Z7 ve Z9 akışları, mobil, snapshot | `npx playwright install chromium && npm run test:e2e` | 8/8 |
 | Golden set, gerçek model | `npm run test:golden -- https://tuval-api-ceyylmz.onrender.com` | Tip doğruluğu 19/20 |
 
 `tests/golden.json` 12 niyet ve beklenen kutu tanımını içerir. Tarayıcı testlerinde yapay zekâ ve hava durumu yanıtları sahtedir. Model, istek, şema ve `temperature: 0` sabittir; model yine de birebir aynı çıktıyı garanti etmez, bu yüzden golden testi her isteği iki kez sorup karşılaştırır. 

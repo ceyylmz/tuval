@@ -29,12 +29,13 @@
 <div id="app" hidden>
   <header><div class="logo"><i></i>Tuval</div>
     <span id="ai" class="ai" role="status"></span>
-    <span id="who" class="who"></span><button id="logout" class="ghost" type="button">Çıkış</button></header>
+    <span id="who" class="who"></span><button id="panelBtn" class="ghost" type="button" aria-expanded="true" aria-controls="panel">Panel</button><button id="undo" class="ghost" type="button" disabled>↶ Geri al</button><button id="logout" class="ghost" type="button">Çıkış</button></header>
+  <div class="work"><div class="left">
   <main id="scroll"><div id="canvas" aria-label="Tuval"></div></main>
   <div class="dock">
     <div id="toast" class="toast" role="status" hidden><span></span><button type="button" hidden></button></div>
     <div id="ask" class="ask" role="alertdialog" aria-labelledby="askQ" hidden>
-      <div><b id="askQ"></b><span id="askNote"></span></div>
+      <div><b id="askQ">Saklayayım mı?</b><span id="askNote"></span></div>
       <button id="no" class="ghost" type="button">Hayır</button><button id="yes" class="primary" type="button">Evet</button>
     </div>
     <div id="ideas" class="ideas"></div>
@@ -44,7 +45,12 @@
       <button id="mic" class="icon" type="button" aria-label="Sesle söyle" hidden>🎙</button>
       <button id="send" class="primary" type="submit">Gönder</button>
     </form>
-  </div>
+  </div></div>
+  <aside id="panel" class="panel" aria-label="Yan panel">
+    <div class="tabs" role="tablist"><button type="button" role="tab" id="tabCmd" aria-selected="true" aria-controls="cmds">Komutlar</button><button type="button" role="tab" id="tabLib" aria-selected="false" aria-controls="lib">Bileşenler</button></div>
+    <div id="cmds" role="tabpanel" aria-labelledby="tabCmd"></div>
+    <div id="lib" role="tabpanel" aria-labelledby="tabLib" hidden></div>
+  </aside></div>
 </div>
 <script type="module" src="app.js"></script>
 </body>

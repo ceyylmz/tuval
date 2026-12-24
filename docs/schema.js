@@ -1,6 +1,6 @@
 // Kutu kataloğu ve doğrulama. Hem tarayıcı hem sunucu bu dosyayı kullanır.
 // LLM HTML üretmez; yalnızca bu katalogdan tip seçip alanları doldurur.
-export const COLORS = ['beyaz', 'krem', 'yesil', 'mavi', 'sari', 'pembe', 'mor', 'koyu'];
+export const COLORS = ['beyaz', 'krem', 'yesil', 'mavi', 'sari', 'pembe', 'mor', 'kirmizi', 'turuncu', 'koyu'];
 export const COLS = 12;
 export const LIMITS = { w: [2, 12], h: [2, 12] };
 
@@ -16,6 +16,12 @@ export const CATALOG = {
   progress:  { name: 'İlerleme',        w: 4, h: 2, color: 'beyaz', required: ['percent'] },
   stat:      { name: 'Sayı',            w: 3, h: 2, color: 'krem',  required: ['value'] },
   timer:     { name: 'Zamanlayıcı',     w: 3, h: 3, color: 'pembe', required: ['minutes'] },
+};
+// Kütüphaneden ya da içeriksiz istekten ("grafik ekle") gelen kutunun başlangıç içeriği
+export const DEFAULTS = {
+  heading: { title: 'Başlık' }, note: { text: 'Buraya yaz…' }, todo: { items: [] }, countdown: {}, clock: { timezone: 'Europe/Istanbul' },
+  weather: { title: 'İstanbul hava durumu', city: 'İstanbul' }, chart: { chartType: 'bar', labels: ['Pzt', 'Sal', 'Çar', 'Per'], values: [3, 5, 2, 6] },
+  link: { title: 'GitHub', url: 'https://github.com' }, progress: { percent: 50 }, stat: { value: '0' }, timer: { minutes: 25 },
 };
 export const TYPES = Object.keys(CATALOG);
 

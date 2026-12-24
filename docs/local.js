@@ -1,12 +1,17 @@
-// Basit mod: yapay zekâya ulaşılamadığında kısa komutları kurallarla anlar.
-// Aynı girdi her zaman aynı çıktıyı verir. Çıktısı LLM ile aynı doğrulamadan geçer.
+// Komut motoru. Net komutları ("başlığı mavi yap", "listeye süt ekle", "bunu sil") anında ve
+// her seferinde aynı biçimde uygular; serbest istekler yapay zekâya gider. Yapay zekâ yoksa
+// aynı motor "basit mod" olarak çalışır. sure: true → yapay zekâya sormaya gerek yok.
+import { CATALOG, DEFAULTS } from './schema.js';
 const MONTHS = ['ocak', 'şubat', 'mart', 'nisan', 'mayıs', 'haziran', 'temmuz', 'ağustos', 'eylül', 'ekim', 'kasım', 'aralık'];
-const COLOR = [['yeşil', 'yesil'], ['mavi', 'mavi'], ['sarı', 'sari'], ['pembe', 'pembe'], ['kırmızı', 'pembe'], ['mor', 'mor'], ['krem', 'krem'], ['bej', 'krem'], ['siyah', 'koyu'], ['koyu', 'koyu'], ['beyaz', 'beyaz']];
+const COLOR = [['yeşil', 'yesil'], ['mavi', 'mavi'], ['lacivert', 'mavi'], ['sarı', 'sari'], ['pembe', 'pembe'], ['kırmızı', 'kirmizi'], ['turuncu', 'turuncu'], ['mor', 'mor'], ['krem', 'krem'], ['bej', 'krem'], ['siyah', 'koyu'], ['koyu', 'koyu'], ['beyaz', 'beyaz']];
+const ZONES = { istanbul: 'Europe/Istanbul', ankara: 'Europe/Istanbul', türkiye: 'Europe/Istanbul', londra: 'Europe/London', paris: 'Europe/Paris', berlin: 'Europe/Berlin', madrid: 'Europe/Madrid', roma: 'Europe/Rome', amsterdam: 'Europe/Amsterdam', moskova: 'Europe/Moscow', dubai: 'Asia/Dubai', tokyo: 'Asia/Tokyo', seul: 'Asia/Seoul', pekin: 'Asia/Shanghai', 'new york': 'America/New_York', 'los angeles': 'America/Los_Angeles', sidney: 'Australia/Sydney' };
 const p2 = n => String(n).padStart(2, '0');
 export const isoLocal = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`;
 const lower = s => s.toLocaleLowerCase('tr');
 const cap = s => s ? s[0].toLocaleUpperCase('tr') + s.slice(1) : s;
-const splitItems = s => s.split(/,|\n|;/).map(x => x.trim()).filter(Boolean);
+const splitItems = s => s.split(/,|\n|;|\s+ve\s+/).map(x => x.trim()).filter(Boolean);
+const word = src => new RegExp(`(?<!\\p{L})(?:${src})`, 'u');
+const colorOf = t => COLOR.find(([k]) => word(k + '(?!\\p{L}{4})').test(t))?.[1];
 
 export function parseDate(text, now) {
   const t = lower(text);
@@ -27,91 +32,158 @@ export function parseDate(text, now) {
   return isoLocal(d);
 }
 
-const none = reply => ({ action: 'none', reply });
-const HELP = 'Şu an basit moddayım, bunu anlayamadım. Şöyle deneyebilirsin: “yapılacaklar: sunum, spor”, “15 Ocak final geri sayımı” ya da “İstanbul hava durumu”.';
+// ---------- Hangi kutudan söz ediliyor? ----------
+const ALIAS = {
+  heading: word('başlı[kğ]|baslik|t[iı]tle|head[iı]ng'), countdown: word('geri ?say|countdown'), todo: word('yapılacak|görev|liste|to-?do'),
+  weather: word('hava'), chart: word('grafi|chart'), link: word('bağlantı|link'), progress: word('ilerleme|progress|hedef'),
+  timer: word('zamanlayıcı|pomodoro|kronometre|t[iı]mer'), stat: word('sayı(?!m)|bütçe|skor|istatistik'), note: word('not(?:u|un|a|ta|tan|um|umu|uma|unu|una|lar\\p{L}*)?(?!\\p{L})|yazı(?:yı|ya|da|m|mı)?(?!\\p{L})|met(?:in|ni|ne)(?!\\p{L})'),
+  clock: word('saat(?!lik)'),
+};
+const PRONOUN = word('(?:bunu|şunu|onu|buna|şuna|ona|bunda|bunun|şunun|onun|seçili)(?!\\p{L})');
+function findRef(t, boxes) {
+  const hits = Object.entries(ALIAS).flatMap(([type, re]) => { const m = re.exec(t); return m ? [{ type, at: m.index, len: m[0].length }] : []; });
+  for (const b of boxes) { const at = lower(b.title).length > 1 ? t.indexOf(lower(b.title)) : -1; if (at >= 0) hits.push({ type: b.type, at, box: b, len: b.title.length }); }
+  if (!hits.length) return null;
+  const h = hits.sort((a, b) => a.at - b.at || (b.len || 0) - (a.len || 0))[0];
+  const end = (h.at + (h.len || 0)) + (/^[^\s:]*/.exec(t.slice(h.at + (h.len || 0)))[0].length);
+  return { type: h.type, at: h.at, end, box: h.box || [...boxes].reverse().find(b => b.type === h.type) };
+}
 
-function editBox(t, text, b) {
-  const up = (box, reply) => ({ action: 'update', id: b.id, box, reply });
-  if (/(^|\s)(sil|kaldır)(\s|$|[.!])/.test(t)) return { action: 'delete', id: b.id, reply: `“${b.title}” kutusunu sileyim mi?` };
-  if (b.type === 'countdown' && /ilerleme|çubu/.test(t)) return up({ showProgress: !/kaldır|gizle/.test(t) }, 'İlerleme çubuğu ekledim.');
-  if (/büyü|genişlet/.test(t)) return up({ w: Math.min(12, b.w + 2), h: Math.min(12, b.h + 1) }, 'Büyüttüm.');
-  if (/küçül|daralt/.test(t)) return up({ w: Math.max(2, b.w - 1), h: Math.max(2, b.h - 1) }, 'Küçülttüm.');
-  let m = /(?:başlı[kğ]\S*|title|ad\S*)\s*:\s*(.+)$/i.exec(text);
-  if (m) return up({ title: m[1].trim() }, 'Başlığı değiştirdim.');
-  const named = b.type === 'heading' && /^(?:başlı[kğ]\S*|title\S*)\s+(.+?)\s+(?:yap|olsun)[.!]*$/iu.exec(text);
-  if (named && !COLOR.some(([k]) => lower(named[1]) === k)) return up({ title: named[1].slice(0, 80) }, 'Başlığı değiştirdim.');
-  if (b.type === 'todo' && (m = /ekle\S*\s*:\s*(.+)$/is.exec(text))) return up({ items: [...b.items, ...splitItems(m[1]).map(x => ({ t: x, done: false }))] }, 'Listeye ekledim.');
-  if (b.type === 'progress' && (m = /%?\s*(\d{1,3})/.exec(t))) return up({ percent: Math.min(100, +m[1]) }, 'Yüzdeyi güncelledim.');
-  const c = COLOR.find(([k]) => new RegExp(`(^|\\s)${k}`).test(t));
-  if (c) return up({ color: c[1] }, 'Rengini değiştirdim.');
+// ---------- Kutunun içeriğini değiştirme ----------
+const points = v => { const p = splitItems(v).map(x => /^(.*?)\s+(-?\d+(?:[.]\d+)?)$/.exec(x)).filter(Boolean); return p.length ? { labels: p.map(x => x[1]), values: p.map(x => +x[2]) } : null; };
+const URL_RE = /https?:\/\/\S+|(?<![\p{L}\d@])[a-z\d-]+(?:\.[a-z\d-]+)*\.[a-z]{2,}(?:\/\S*)?/iu;
+const urlOf = v => { const m = URL_RE.exec(v); return m ? (/^https?:/i.test(m[0]) ? m[0] : 'https://' + m[0]) : null; };
+const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return 'Bağlantı'; } };
+const noSuffix = v => v.replace(/['’]\p{L}+$/u, '');
+export function setContent(b, v, now) {
+  v = v.trim().replace(/^["“'‘](.+)["”'’]$/, '$1'); if (!v) return null; let m;
+  switch (b.type) {
+    case 'heading': return { title: v.slice(0, 80) };
+    case 'note': return { text: v.slice(0, 2000) };
+    case 'todo': return { items: splitItems(v).map(t => ({ t, done: false })) };
+    case 'countdown': { const target = parseDate(v, now); return target && { target }; }
+    case 'clock': { const k = Object.keys(ZONES).find(z => lower(v).includes(z)); return k ? { timezone: ZONES[k], title: cap(k) } : null; }
+    case 'weather': { const c = cap(noSuffix(v)); return { city: c, title: `${c} hava durumu` }; }
+    case 'chart': return /çizgi/.test(lower(v)) ? { chartType: 'line' } : /sütun|çubuk/.test(lower(v)) ? { chartType: 'bar' } : points(v);
+    case 'link': { const u = urlOf(v); return u && { url: u, title: hostOf(u) }; }
+    case 'progress': return (m = /(\d{1,3})/.exec(v)) ? { percent: Math.min(100, +m[1]) } : null;
+    case 'stat': return (m = /^([\d.,]+)\s*(\S{0,12})$/.exec(v)) ? { value: m[1], ...(m[2] ? { unit: lower(m[2]) === 'tl' ? '₺' : m[2] } : {}) } : { value: v.slice(0, 24) };
+    case 'timer': return (m = /(\d{1,3})/.exec(v)) && +m[1] > 0 ? { minutes: Math.min(600, +m[1]) } : null;
+  }
+}
+const HINT = { heading: 'Yeni başlığı yaz.', note: 'Yeni metni yaz.', todo: 'Görevleri virgülle ayırarak yaz.', countdown: 'Yeni tarihi yaz, örneğin “20 Ocak 14:00”.', clock: 'Şehir yaz, örneğin “Londra”.', weather: 'Şehir yaz.', chart: 'Verileri yaz, örneğin “Pzt 3, Sal 5”.', link: 'Yeni adresi yaz.', progress: 'Yeni yüzdeyi yaz.', stat: 'Yeni değeri yaz.', timer: 'Kaç dakika olsun?' };
+const SET = '(?:yap|olsun|değiştir|güncelle|yaz|ayarla|çevir|ol)\\p{L}*';
+function valueIn(rest) {
+  let m = /(?:(?<!\d):|:(?!\d))\s*(.+)$/s.exec(rest); if (m) return m[1];
+  m = new RegExp(`^\\s*(?:(?:kutu|met[in]|yazı|içeri|değer|tarih|şehr|adres)\\p{L}*\\s+)*(.+?)\\s+(?:(?:olarak|ile|diye|şeklinde)\\s+)?${SET}[.!]*\\s*$`, 'isu').exec(rest);
+  const v = m?.[1].trim(); return v && !/^(bunu|şunu|onu|bunda|burada|bir şey\p{L}*|metn\p{L}*|yazı\p{L}*|içeri\p{L}*)$/iu.test(v) ? v : null;
+}
+const DIR = [['en üste|en yukarı|en başa', 'top'], ['en alta|en aşağı|en sona', 'bottom'], ['en sağa', 'end'], ['en sola', 'start'], ['orta', 'center'], ['sağ', 'right'], ['sol', 'left'], ['yukarı|üst', 'up'], ['aşağı|alt', 'down']];
+
+function editBox(t, text, b, rest, now) {
+  const up = (box, reply) => ({ action: 'update', id: b.id, box, reply, sure: true }), act = (action, extra) => ({ action, id: b.id, sure: true, ...extra });
+  let m; const has = s => word(s).test(t);
+  if (b.type === 'todo') {
+    const item = [...b.items].sort((x, y) => y.t.length - x.t.length).find(i => t.includes(lower(i.t)));
+    if (item && has('tamamla|bitir|bitti|işaretle|yaptım')) return up({ items: b.items.map(i => i === item ? { ...i, done: !has('işaretini kaldır') } : i) }, `“${item.t}” tamamlandı.`);
+    if (item && has('sil|çıkar|kaldır')) return up({ items: b.items.filter(i => i !== item) }, `“${item.t}” listeden çıktı.`);
+    if ((m = /ekle\p{L}*\s*:\s*(.+)$/isu.exec(rest) || /^\s*:?\s*(.+?)\s+(?:de\s+|da\s+)?(?:ekle|yaz)\p{L}*[.!]*$/isu.exec(rest))) return up({ items: [...b.items, ...splitItems(m[1]).map(x => ({ t: x, done: false }))].slice(0, 50) }, 'Listeye ekledim.');
+  }
+  if (b.type === 'countdown' && has('ilerleme|çubu')) { const on = !has('kaldır|gizle|sil'); return up({ showProgress: on }, on ? 'İlerleme çubuğu ekledim.' : 'İlerleme çubuğunu kaldırdım.'); }
+  if ((m = /^\s*(.+?)\s+yerine\s+(.+?)\s+(?:yaz|koy|yap|olsun)\p{L}*[.!]*$/isu.exec(rest))) {
+    const q = s => s.replace(/["“”]/g, '').trim(), a = q(m[1]), c = q(m[2]), sw = s => { const i = lower(s).indexOf(lower(a)); return i < 0 ? s : s.slice(0, i) + c + s.slice(i + a.length); };
+    const ch = { title: sw(b.title), ...(b.text ? { text: sw(b.text) } : {}), ...(b.items ? { items: b.items.map(i => ({ ...i, t: sw(i.t) })) } : {}) };
+    if (JSON.stringify({ ...b, ...ch }) !== JSON.stringify(b)) return up(ch, 'Değiştirdim.');
+  }
+  if (b.type !== 'heading' && (m = new RegExp(`^\\s*(?:kutu\\p{L}*\\s+)?(?:başlı[kğ]|t[iı]tle|adı|ismi|isim|ad)[\\p{L}'’]*\\s*(?::\\s*(.+)|(.+?)\\s+(?:olarak\\s+)?${SET})[.!]*$`, 'iu').exec(rest))) return up({ title: (m[1] || m[2]).slice(0, 80) }, 'Kutunun başlığını değiştirdim.');
+  if (has('kopyala|çoğalt')) return act('duplicate');
+  if (has('sil(?!\\p{L}{4})|kaldır|çıkar')) return act('delete', { reply: '' });
+  if (has('büyü|genişlet|uzat')) return up({ w: Math.min(12, b.w + (has('uzat') ? 0 : 2)), h: Math.min(12, b.h + (has('genişlet') ? 0 : 1)) }, 'Büyüttüm.');
+  if (has('küçü|daralt|kısalt')) return up({ w: Math.max(2, b.w - (has('kısalt') ? 0 : 1)), h: Math.max(2, b.h - (has('daralt') ? 0 : 1)) }, 'Küçülttüm.');
+  if (has('taşı|kaydır|götür|al(?!\\p{L})|getir|hizala|ortala|it(?!\\p{L})') || /(sağa|sola|yukarı|aşağı|üste|alta|ortaya)[.!]*$/.test(t)) {
+    const dirs = DIR.filter(([s]) => has(s)).map(d => d[1]); const top = dirs.includes('top'), bot = dirs.includes('bottom'), side = dirs.includes('end') || dirs.includes('start');
+    if (dirs.length) return act('move', { dirs: dirs.filter(d => !((top && d === 'up') || (bot && d === 'down') || (side && (d === 'right' || d === 'left')))) });
+  }
+  const v = valueIn(rest), c = colorOf(v ? lower(v) : t);
+  if (c && (has('yap|olsun|boya|reng|renk|çevir|değiştir') || t.split(' ').length < 3) && (!v || v.split(/\s+/).length <= 3)) return up({ color: c }, 'Rengini değiştirdim.');
+  if (v) { const ch = setContent(b, v, now); if (ch) return up(ch, 'Değiştirdim.'); }
+  if (has('değiştir|düzenle|güncelle|iyileştir')) return act('focus', { reply: `“${b.title}” seçili. ${HINT[b.type]}` });
   return null;
 }
 
-const HEAD = /(^|\s)(başlı[kğ]|title|heading)/;
-const ALIAS = { heading: HEAD, countdown: /geri ?say/, todo: /yapılacak|görev|liste/, weather: /hava/, clock: /(^|\s)saat/, chart: /grafi/, link: /bağlantı|link/, progress: /ilerleme/, timer: /zamanlayıcı|pomodoro/, stat: /sayı/, note: /(^|\s)not/ };
+const none = reply => ({ action: 'none', reply });
+const HELP = 'Bunu bir kutuya çeviremedim. Yandaki panelde örnek komutlar ve bütün bileşenler var.';
+const EDIT = word('sil(?!\\p{L}{4})|kaldır|çıkar|büyü|küçü|genişlet|daralt|uzat|kısalt|değiştir|düzenle|güncelle|iyileştir|taşı|kaydır|götür|getir|hizala|ortala|boya|kopyala|çoğalt|tamamla|işaretle|yerine');
+const MAKE = word('ekle|koy|oluştur|göster|istiyorum|lazım|kur(?!\\p{L}{3})');
+const DATIVE = word("(?:sayıma|sayımıma|nota|notuma|yazıya|metne|listeye|listeme|listesine|yapılacaklara|yapılacaklarıma|görevlere|görevlerime|grafiğe|başlığa|t[iı]tle['’]?[ae]|bağlantıya)(?!\\p{L})");
 
-export function localParse(text, { boxes = [], targetId = null, now = isoLocal(new Date()) } = {}) {
+/** boxes: kutular, targetId: ✎ ile seçilen, lastId: en son dokunulan ("bunu"), awaiting: yeni değeri bekleniyor */
+export function localParse(text, { boxes = [], targetId = null, lastId = null, awaiting = false, now = isoLocal(new Date()) } = {}) {
   text = text.trim(); const t = lower(text);
-  const target = boxes.find(b => b.id === targetId);
-  if (target) return editBox(t, text, target) || none('Bu değişikliği basit modda yapamadım. “büyüt”, “mavi yap”, “başlık: …” ya da “sil” diyebilirsin.');
-  // Seçim yoksa "geri sayıma ilerleme çubuğu ekle", "notu sil" gibi istekleri var olan kutuyla eşleştir
-  const isEdit = /(büyü|küçül|genişlet|daralt|(^|\s)sil(\s|$)|kaldır|yap$|(sayıma|nota|notuma|listeye|listeme|yapılacaklara|yapılacaklarıma)\s.*ekle)/.test(t);
-  if (isEdit) {
-    // cümlede en önce adı geçen kutu; eşitlikte en son eklenen
-    const at = b => Math.min(...[t.indexOf(lower(b.title)), t.search(ALIAS[b.type])].map(i => i < 0 ? Infinity : i));
-    const hit = [...boxes].reverse().filter(b => at(b) < Infinity).sort((a, b) => at(a) - at(b))[0];
-    const r = hit && editBox(t, text, hit);
-    if (r) return r;
-  }
+  if (/^(geri al|vazgeç|undo)[.!]*$/.test(t)) return { action: 'undo', sure: true };
+  if (word('(?:hepsini|her ?şeyi|tümünü|tuvali|sayfayı|bütün kutuları|tüm kutuları)\\s+(?:sil|temizle|kaldır|boşalt)').test(t)) return { action: 'clear', sure: true };
+  const target = boxes.find(b => b.id === targetId), last = boxes.find(b => b.id === lastId) || boxes.at(-1);
+  const ref = findRef(t, boxes), pron = PRONOUN.exec(t), make = MAKE.test(t);
+  const plain = make && !pron && !DATIVE.test(t) && !EDIT.test(t.replace(/\S+ göster/, '')); // "title ekle" gibi yeni kutu isteği
 
+  if (awaiting && target && !plain) {
+    const r = EDIT.test(t) || colorOf(t) === undefined ? null : editBox(t, text, target, text, now); if (r) return r;
+    const ch = !EDIT.test(t) && setContent(target, valueIn(text) || text, now); if (ch) return { action: 'update', id: target.id, box: ch, reply: 'Değiştirdim.', sure: true };
+  }
+  // Var olan kutuyu değiştirme
+  const setVerb = new RegExp(`${SET}[.!]*$`, 'u').test(t);
+  const bareSet = setVerb && !word('bir').test(t) && (ref ? ref.at === 0 || !!ref.box && ref.at < 3 : true);
+  const wants = !plain && (EDIT.test(t) || bareSet || pron || DATIVE.test(t) || (target && !make && !(ref && !ref.box)) || (!ref && t.split(' ').length < 3 && !!colorOf(t)));
+  if (wants) {
+    const own = pron && !(ref && ref.at < pron.index) || (target && (!ref || !ref.box)) || !ref;
+    const b = own ? target || last : ref.box, rest = own ? text.slice(pron ? pron.index + pron[0].length : 0) : text.slice(ref.end);
+    if (b) { const r = editBox(t, text, b, rest, now); if (r) return r; if (target) return none('Bu değişikliği anlayamadım. Yandaki panelde bu kutu için örnekler var.'); }
+    else if (own && (pron || !ref) && !make && EDIT.test(t)) return { ...none('Tuval boş, değiştirecek bir kutu yok. Önce bir kutu ekleyelim: “başlık ekle” gibi.'), sure: true };
+    else if (ref && !own) { // istenen kutu yok: bildir ve ekle
+      const name = CATALOG[ref.type].name;
+      if (word('sil(?!\\p{L}{4})|kaldır|çıkar').test(t)) return { ...none(`Tuvalde “${name}” kutusu yok, silecek bir şey bulamadım.`), sure: true };
+      const c = CATALOG[ref.type], base = { id: '_', type: ref.type, title: c.name, color: c.color, w: c.w, h: c.h, ...DEFAULTS[ref.type] };
+      const r = editBox(t, text, base, rest, now);
+      return { action: 'create', box: { ...base, ...(r?.action === 'update' ? r.box : {}), id: undefined }, notice: `Tuvalde “${name}” yoktu, yeni bir tane hazırladım.`, sure: true };
+    }
+  }
+  return create(text, t, now);
+}
+
+function create(text, t, now) {
   const after = text.includes(':') && !/^\S*https?:/i.test(text) ? text.slice(text.indexOf(':') + 1).trim() : '';
-  const mk = (box, reply) => ({ action: 'create', box, reply });
-  const col = COLOR.find(([k]) => new RegExp(`(^|\\s)${k}`).test(t));
-  const color = col ? { color: col[1] } : {};
-  let m;
-  if ((m = /https?:\/\/\S+/i.exec(text))) {
-    let host = 'Bağlantı'; try { host = new URL(m[0]).hostname.replace(/^www\./, ''); } catch {}
-    return mk({ type: 'link', title: host, url: m[0], ...color }, 'Bağlantı kutusu hazır.');
+  const bare = t.split(/\s+/).length <= 3 && MAKE.test(t); // "title ekle", "bir liste koy"
+  const mk = (box, reply) => ({ action: 'create', box, reply, ...(bare ? { sure: true } : {}) });
+  const c = colorOf(after ? t.slice(0, t.indexOf(':')) : t), color = c ? { color: c } : {}; let m;
+  if (/https?:\/\/\S+/i.test(text)) { const url = urlOf(text); return mk({ type: 'link', title: hostOf(url), url, ...color }, 'Bağlantı kutusu hazır.'); }
+  if (ALIAS.heading.test(t) && !/geri ?say|grafi|yapılacak/.test(t)) {
+    const quoted = /["“”](.+?)["“”]/.exec(text), named = /^(.+?)\s+(?:diye|yazan|adında)\s/iu.exec(text), title = (after || quoted?.[1] || named?.[1] || '').trim().slice(0, 80);
+    return mk({ type: 'heading', title: title || 'Başlık', ...color }, title ? 'Başlık hazır.' : 'Başlık hazır. “başlığı Merhaba yap” diyerek değiştirebilirsin.');
   }
-  // "başlık ekle", "title ekle: Merhaba", "Merhaba Ceyda diye başlık koy"
-  if (HEAD.test(t) && !/geri ?say|grafi|yapılacak/.test(t)) {
-    const quoted = /["“”'](.+?)["“”']/.exec(text), named = /^(.+?)\s+(?:diye|yazan|adında)\s/iu.exec(text);
-    const title = (after || quoted?.[1] || named?.[1] || '').trim().slice(0, 80);
-    return mk({ type: 'heading', title: title || 'Başlık', ...color }, title ? 'Başlık hazır.' : 'Başlık hazır. Üstüne tıklayıp yazısını değiştirebilirsin.');
-  }
-  if (/geri ?say|kaç gün/.test(t)) {
+  if (/geri ?say|kaç gün|countdown/.test(t)) {
     const target = parseDate(text, now);
     let title = after && !/^\d/.test(after) ? after : text;
     title = title.replace(/\d{1,2}[./]\d{1,2}[./]\d{4}|saat\s*\d{1,2}([:.]\d{2})?|\d{1,2}[:.]\d{2}/gi, '')
       .replace(new RegExp(`\\d{1,2}\\s*(${MONTHS.join('|')})(\\s*\\d{4})?\\S*`, 'giu'), '')
       .replace(/\d+\s*(gün|hafta|ay)\s*sonra\S*|yarın\S*/giu, '')
-      .replace(/geri ?say\S*|kaç gün.*$|için|ekle\S*|koy\S*|yap\S*|bir(?=\s|$)|oluştur\S*/giu, '').replace(/[:,.]/g, ' ').replace(/\s+/g, ' ').trim().replace(/([ıiuü])m[ae]$/u, '$1');
-    return mk({ type: 'countdown', title: cap(title).slice(0, 60) || 'Geri sayım', ...(target ? { target } : {}), ...color },
-      target ? 'Geri sayım hazır.' : 'Geri sayım hazır. Tarihini kutunun içinden seçebilirsin.');
+      .replace(/geri ?say\S*|countdown|kaç gün.*$|için|ekle\S*|koy\S*|yap\S*|bir(?=\s|$)|oluştur\S*/giu, '').replace(/[:,.]/g, ' ').replace(/\s+/g, ' ').trim().replace(/([ıiuü])m[ae]$/u, '$1');
+    return mk({ type: 'countdown', title: cap(title).slice(0, 60) || 'Geri sayım', ...(target ? { target } : {}), ...color }, target ? 'Geri sayım hazır.' : 'Geri sayım hazır. Tarihini kutudan seçebilir ya da yazabilirsin.');
   }
-  if (/hava/.test(t)) {
-    const city = text.split(/\s+/).filter(w => !/^(hava\S*|durumu?\S*|bugün\S*|yarın\S*|için|ekle\S*|göster\S*|koy\S*|nasıl\S*|bana|bir)[?.!]*$/iu.test(w)).join(' ')
-      .replace(/['’]\S+/g, '').replace(/[?.!:]/g, '').trim();
-    return city ? mk({ type: 'weather', title: `${cap(city)} hava durumu`, city: cap(city), ...color }, 'Hava durumu kutusu hazır.')
-      : none('Hangi şehrin hava durumunu istersin? Örneğin “İstanbul hava durumu”.');
+  if (ALIAS.weather.test(t)) {
+    const city = text.split(/\s+/).filter(w => !/^(hava\S*|durumu?\S*|bugün\S*|yarın\S*|için|ekle\S*|göster\S*|koy\S*|nasıl\S*|bana|bir|kutusu\S*)[?.!]*$/iu.test(w)).join(' ').replace(/['’]\S+/g, '').replace(/[?.!:]/g, '').trim();
+    const name = cap(city) || 'İstanbul';
+    return mk({ type: 'weather', title: `${name} hava durumu`, city: name, ...color }, city ? 'Hava durumu kutusu hazır.' : 'İstanbul için hazırladım. “havayı Ankara yap” diyerek değiştirebilirsin.');
   }
-  if (/grafi/.test(t)) {
-    const pts = splitItems(after).map(x => /^(.*?)\s+(-?\d+(?:[.]\d+)?)$/.exec(x)).filter(Boolean);
-    return pts.length ? mk({ type: 'chart', title: 'Grafik', chartType: /çizgi/.test(t) ? 'line' : 'bar', labels: pts.map(p => p[1]), values: pts.map(p => +p[2]), ...color }, 'Grafik hazır.')
-      : none('Grafik için veri gerekiyor. Örneğin “grafik: Pzt 3, Sal 5, Çar 2”.');
+  if (ALIAS.chart.test(t)) {
+    const p = points(after);
+    return mk({ type: 'chart', title: 'Grafik', ...DEFAULTS.chart, chartType: /çizgi/.test(t) ? 'line' : 'bar', ...(p || {}), ...color }, p ? 'Grafik hazır.' : 'Örnek veriyle hazırladım. “grafiği değiştir: Pzt 3, Sal 5” diyerek kendi verini yaz.');
   }
-  if (/pomodoro|zamanlayıcı|kronometre/.test(t)) {
-    m = /(\d{1,3})\s*(dk|dakika)?/.exec(t);
-    return mk({ type: 'timer', title: /pomodoro/.test(t) ? 'Pomodoro' : 'Zamanlayıcı', minutes: m ? Math.max(1, +m[1]) : 25, ...color }, 'Zamanlayıcı hazır.');
-  }
-  if (/ilerleme|hedef/.test(t) && (m = /%\s*(\d{1,3})|(\d{1,3})\s*%|yüzde\s*(\d{1,3})|:\s*(\d{1,3})/.exec(t)))
-    return mk({ type: 'progress', title: 'İlerleme', percent: Math.min(100, +(m[1] || m[2] || m[3] || m[4])), ...color }, 'İlerleme kutusu hazır.');
-  if (/yapılacak|görev|(^|\s)liste|to[- ]?do/.test(t))
-    return mk({ type: 'todo', title: /alışveriş/.test(t) ? 'Alışveriş listesi' : /bugün/.test(t) ? 'Bugün yapılacaklar' : 'Yapılacaklar', items: splitItems(after).map(x => ({ t: x, done: false })), ...color }, 'Liste hazır.');
-  if (/(^|\s)(not(\s|u|:|$)|yazı|metin)/.test(t))
-    return mk({ type: 'note', title: 'Not', text: after || 'Buraya yaz…', ...color }, 'Not hazır.');
-  if ((m = /(bütçe|sayı|skor)\S*[^\d]*([\d.,]+)\s*(tl|₺|\$|€)?/.exec(t)))
-    return mk({ type: 'stat', title: cap(m[1]), value: m[2], ...(m[3] ? { unit: m[3] === 'tl' ? '₺' : m[3] } : {}), ...color }, 'Sayı kutusu hazır.');
-  if (/(^|\s)saat/.test(t)) return mk({ type: 'clock', title: 'Saat', timezone: 'Europe/Istanbul', ...color }, 'Saat hazır.');
+  if (ALIAS.timer.test(t)) { m = /(\d{1,3})/.exec(t); return mk({ type: 'timer', title: /pomodoro/.test(t) ? 'Pomodoro' : 'Zamanlayıcı', minutes: m ? Math.max(1, Math.min(600, +m[1])) : 25, ...color }, 'Zamanlayıcı hazır.'); }
+  if (ALIAS.progress.test(t)) { m = /%\s*(\d{1,3})|(\d{1,3})\s*%|yüzde\s*(\d{1,3})|:\s*(\d{1,3})/.exec(t); return mk({ type: 'progress', title: 'İlerleme', percent: m ? Math.min(100, +(m[1] || m[2] || m[3] || m[4])) : 50, ...color }, 'İlerleme kutusu hazır.'); }
+  if (ALIAS.todo.test(t)) return mk({ type: 'todo', title: /alışveriş/.test(t) ? 'Alışveriş listesi' : /bugün/.test(t) ? 'Bugün yapılacaklar' : 'Yapılacaklar', items: splitItems(after).map(x => ({ t: x, done: false })), ...color }, 'Liste hazır.');
+  if (ALIAS.note.test(t)) return mk({ type: 'note', title: 'Not', text: after || DEFAULTS.note.text, ...color }, 'Not hazır.');
+  if (ALIAS.stat.test(t)) { m = /([\d.,]+)\s*(tl|₺|\$|€)?/.exec(after || t); return mk({ type: 'stat', title: /bütçe/.test(t) ? 'Bütçe' : /skor/.test(t) ? 'Skor' : 'Sayı', value: m?.[1] || '0', ...(m?.[2] ? { unit: m[2] === 'tl' ? '₺' : m[2] } : {}), ...color }, 'Sayı kutusu hazır.'); }
+  if (ALIAS.link.test(t)) return mk({ type: 'link', title: 'Bağlantı', url: urlOf(after) || DEFAULTS.link.url, ...color }, 'Bağlantı hazır. “linki github.com yap” diyerek adresini değiştirebilirsin.');
+  if (ALIAS.clock.test(t)) { const k = Object.keys(ZONES).find(z => t.includes(z)); return mk({ type: 'clock', title: k ? cap(k) : 'Saat', timezone: ZONES[k] || 'Europe/Istanbul', ...color }, 'Saat hazır.'); }
   return none(HELP);
 }
