@@ -3,7 +3,7 @@
 Boş başlayan ve sen istedikçe şekillenen, AI-native kişisel sayfa. Ne görmek istediğini yazarsın ya da söylersin; Tuval onu bir kutuya çevirir ve sorar: **"Saklayayım mı?"**
 
 - **Canlı:** https://ceyylmz.github.io/tuval/
-- **Demo videosu:** _YouTube linkini buraya ekle_
+- **Demo videosu:** https://youtu.be/GBaRs9Pcbdg (otomatik ekran kaydı, yerel kopyada; Gemini Decision kararları ve hava durumu canlı siteden önceden alınan yanıtlardır)
 
 | Boş tuval | Dolu tuval |
 |---|---|
