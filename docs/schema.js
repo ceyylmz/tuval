@@ -1,5 +1,5 @@
 // Kutu kataloğu ve doğrulama. Hem tarayıcı hem sunucu bu dosyayı kullanır.
-// LLM HTML üretmez; yalnızca bu katalogdan tip seçip alanları doldurur.
+// Karar modeli yalnızca bu katalogdan seçer; HTML ya da metin üretmez.
 export const COLORS = ['beyaz', 'krem', 'yesil', 'mavi', 'sari', 'pembe', 'mor', 'kirmizi', 'turuncu', 'koyu'];
 export const COLS = 12;
 export const LIMITS = { w: [2, 12], h: [2, 12] };
@@ -24,43 +24,6 @@ export const DEFAULTS = {
   link: { title: 'GitHub', url: 'https://github.com' }, progress: { percent: 50 }, stat: { value: '0' }, timer: { minutes: 25 },
 };
 export const TYPES = Object.keys(CATALOG);
-
-// Gemini'ye verilen JSON şeması (yapılandırılmış çıktı)
-const S = (description, extra = {}) => ({ type: 'string', description, ...extra });
-export const RESPONSE_SCHEMA = {
-  type: 'object',
-  properties: {
-    action: { type: 'string', enum: ['create', 'update', 'delete', 'none'] },
-    id: S('update/delete için var olan kutunun id değeri'),
-    reply: S('Kullanıcıya kısa Türkçe cümle'),
-    box: {
-      type: 'object',
-      properties: {
-        type: { type: 'string', enum: TYPES },
-        title: S('Kısa başlık; heading tipinde ekranda görünen büyük yazı'),
-        color: { type: 'string', enum: COLORS },
-        w: { type: 'integer', minimum: 2, maximum: 12 },
-        h: { type: 'integer', minimum: 2, maximum: 12 },
-        text: S('note metni'),
-        items: { type: 'array', items: { type: 'object', properties: { t: S('görev'), done: { type: 'boolean' } }, required: ['t', 'done'] } },
-        target: S('countdown hedefi, yerel saat: YYYY-MM-DDTHH:MM'),
-        showProgress: { type: 'boolean', description: 'countdown içinde ilerleme çubuğu' },
-        timezone: S('clock için IANA saat dilimi, ör. Europe/Istanbul'),
-        city: S('weather şehri'),
-        chartType: { type: 'string', enum: ['bar', 'line'] },
-        labels: { type: 'array', items: { type: 'string' } },
-        values: { type: 'array', items: { type: 'number' } },
-        unit: S('chart/stat birimi'),
-        url: S('https ile başlayan adres'),
-        percent: { type: 'integer', minimum: 0, maximum: 100 },
-        value: S('stat değeri'),
-        minutes: { type: 'integer', minimum: 1, maximum: 600 },
-      },
-      required: ['type', 'title'],
-    },
-  },
-  required: ['action', 'reply'],
-};
 
 const fail = error => ({ ok: false, error });
 const isStr = (v, max) => typeof v === 'string' && v.trim().length > 0 && v.length <= max;

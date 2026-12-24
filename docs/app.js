@@ -1,6 +1,6 @@
 import { API_URL } from './config.js';
 import { CATALOG, COLS, DEFAULTS, LIMITS, validateDecision } from './schema.js';
-import { localParse, isoLocal } from './local.js';
+import { applyDecision, localParse, isoLocal } from './local.js';
 import { el, drawBody } from './widgets.js';
 import { findSpot, settle } from './grid.js';
 import * as store from './store.js';
@@ -156,11 +156,15 @@ async function submit(text) {
   let note = '', d;
   try {
     let v;
-    if (rule.sure) { if (local(rule, ctx)) { $('msg').value = ''; return; } v = validateDecision(rule, ctx); if (v.ok) v.notice = rule.notice; else v = null; }
+    // Net düzenleme komutları anında uygulanır; yeni kutu kararını Gemini Decision verir
+    if (rule.sure && (rule.action !== 'create' || rule.notice || !aiReady)) { if (local(rule, ctx)) { $('msg').value = ''; return; } v = validateDecision(rule, ctx); if (v.ok) v.notice = rule.notice; else v = null; }
     if (!v && aiReady) {
-      try { v = validateDecision(await call('/api/intent', { ...req, targetId: targetId || (/(^|\s)(bun|şun|on)(u|a|un|da)(\s|$)/i.test(text) ? lastId : null) }, 15000), ctx); if (!v.ok) throw new Error('Yapay zekâ geçersiz bir kutu tarif etti.');
+      try {
+        const d = applyDecision(await call('/api/intent', { ...req, targetId: targetId || (/(^|\s)(bun|şun|on)(u|a|un|da)(\s|$)/i.test(text) ? lastId : null) }, 12000), text, { boxes: ctx, targetId, lastId, now: req.now });
+        if (d.sure && local(d, ctx)) { $('msg').value = ''; return; }
+        v = validateDecision(d, ctx); v.notice = d.notice; if (!v.ok) throw new Error('Karardan geçerli bir kutu çıkmadı.');
         // Model kararsız kalırsa ama kurallar isteği net anlıyorsa kuralların kararını kullan
-        if (v.action === 'none') { const l = validateDecision(rule, ctx); if (l.ok && l.action !== 'none') v = l; } }
+        if (v.action === 'none' || (rule.sure && v.action !== 'create')) { const l = validateDecision(rule, ctx); if (l.ok && l.action !== 'none') v = l; } }
       catch (e) { v = null; note = e.message; }
     }
     if (!v) { v = validateDecision(rule, ctx); if (!v.ok) throw new Error(v.error); }
@@ -261,9 +265,9 @@ async function wake() {
   const s = (cls, t) => { $('ai').className = 'ai ' + cls; $('ai').textContent = t; };
   s('', 'Yapay zekâ uyanıyor, basit mod açık');
   for (let i = 0; i < 6 && !aiReady; i++) {
-    try { const h = await call('/health', null, 25000); if (!h.ai) break; aiReady = true; } catch { await new Promise(r => setTimeout(r, 4000)); }
+    try { const h = await call('/health', null, 25000); if (!h.ai || !/decision/.test(h.model)) break; aiReady = true; } catch { await new Promise(r => setTimeout(r, 4000)); }
   }
-  aiReady ? s('on', 'Yapay zekâ hazır') : s('off', 'Basit mod');
+  aiReady ? s('on', 'Gemini Decision hazır') : s('off', 'Basit mod');
 }
 function open() {
   user = store.session(); $('login').hidden = !!user; $('app').hidden = !user;

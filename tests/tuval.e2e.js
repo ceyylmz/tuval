@@ -8,10 +8,11 @@ async function setup(page, ai = null) {
   await page.route('**fonts.g*/**', r => r.abort());
   await page.route('**/geocoding-api.open-meteo.com/**', r => json(r, { results: [{ latitude: 41, longitude: 29 }] }));
   await page.route('**/api.open-meteo.com/**', r => json(r, { current: { temperature_2m: 9.4, weather_code: 2 }, daily: { temperature_2m_max: [11], temperature_2m_min: [5] } }));
-  await page.route('http://localhost:3000/health', r => ai ? json(r, { ok: true, ai: true }) : json(r, { ok: true, ai: false }));
+  await page.route('http://localhost:3000/health', r => ai ? json(r, { ok: true, ai: true, model: 'gemini-decision-2' }) : json(r, { ok: true, ai: false }));
   await page.route('http://localhost:3000/api/intent', async r => r.request().method() === 'OPTIONS' ? json(r, '') : ai(r));
   await page.goto('/');
 }
+const dec = (o = {}) => ({ action: 'create', type: 'note', color: 'none', target: 'none', change: 'content', confidence: { action: .97, type: .97, color: .97 }, ...o });
 const login = async (page, u = 'ceyda', p = '1234') => { await page.fill('#user', u); await page.fill('#pin', p); await page.click('text=Tuvalimi aç'); };
 const say = async (page, t) => { await page.fill('#msg', t); await page.press('#msg', 'Enter'); };
 const add = async (page, t) => { await say(page, t); await expect(page.locator('#askQ')).toHaveText('Saklayayım mı?'); await page.click('#yes'); };
@@ -47,9 +48,9 @@ test('Z1-Z7: giriş, boş tuval, onay, taşı, boyutlandır, iyileştir, sil, ka
 });
 test('Z9: bozuk çıktı, 500 ve kopan bağlantı sayfayı çökertmez', async ({ page }) => {
   let mode = 'ok';
-  await setup(page, r => mode === 'ok' ? json(r, { action: 'create', reply: 'Hazır.', box: { type: 'note', title: 'Yapay not', text: 'merhaba' } }) : mode === 'bad' ? json(r, { action: 'create', box: { type: 'script', title: '<b>' } }) : mode === '500' ? json(r, 'patladı', 500) : r.abort());
-  await login(page); await expect(page.locator('#ai')).toHaveText('Yapay zekâ hazır'); await add(page, 'herhangi bir şey'); await expect(page.locator('#canvas .box')).toContainText('Yapay not');
-  for (const [m, msg] of [['bad', 'geçersiz bir kutu'], ['500', 'hata verdi'], ['abort', 'ulaşılamadı']]) { mode = m; await say(page, 'bana şiir oku'); await expect(page.locator('#toast')).toContainText(msg); await expect(page.locator('#canvas .box')).toHaveCount(1); }
+  await setup(page, r => mode === 'ok' ? json(r, dec()) : mode === 'bad' ? json(r, dec({ type: 'script' })) : mode === '500' ? json(r, 'patladı', 500) : r.abort());
+  await login(page); await expect(page.locator('#ai')).toHaveText('Gemini Decision hazır'); await add(page, 'herhangi bir şey'); await expect(page.locator('#canvas .box')).toContainText('Not');
+  for (const [m, msg] of [['bad', 'geçersiz bir yanıt'], ['500', 'hata verdi'], ['abort', 'ulaşılamadı']]) { mode = m; await say(page, 'bana şiir oku'); await expect(page.locator('#toast')).toContainText(msg); await expect(page.locator('#canvas .box')).toHaveCount(1); }
   await say(page, 'Ankara hava durumu'); await expect(page.locator('#askNote')).toContainText('Basit modla'); await page.click('#yes'); await expect(page.locator('#canvas .box')).toHaveCount(2);
 });
 test('önizleme iyileştirilebilir, "hayır" yazınca kaybolur', async ({ page }) => {
@@ -61,8 +62,8 @@ test('başlık: eklenir, yerinde yazılır, kalıcıdır', async ({ page }) => {
   await page.reload(); await expect(page.locator('#canvas').getByLabel('Başlık metni')).toHaveValue('Ceyda’nın tuvali'); await page.screenshot({ path: '/tmp/baslik.png' });
 });
 test('yapay zekâ kararsız kalırsa kurallar devreye girer', async ({ page }) => {
-  await setup(page, r => json(r, { action: 'none', reply: 'Bunu yapamam.' })); await login(page); await expect(page.locator('#ai')).toHaveText('Yapay zekâ hazır');
-  await add(page, 'title ekle'); await expect(box(page, 'heading')).toHaveCount(1); await say(page, 'nasılsın'); await expect(page.locator('#toast')).toContainText('Bunu yapamam');
+  await setup(page, r => json(r, dec({ action: 'none' }))); await login(page); await expect(page.locator('#ai')).toHaveText('Gemini Decision hazır');
+  await add(page, 'title ekle'); await expect(box(page, 'heading')).toHaveCount(1); await say(page, 'nasılsın'); await expect(page.locator('#toast')).toContainText('kutuya çeviremedim');
 });
 test('komutlar: ekle, değiştir, yoksa bildir ve ekle, geri al, yan panel', async ({ page }) => {
   await setup(page); await login(page); await expect(page.locator('#cmds')).toBeVisible();

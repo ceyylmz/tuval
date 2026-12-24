@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
-import { validateBox, validateDecision } from '../docs/schema.js'; import { localParse, parseDate } from '../docs/local.js';
+import { validateBox, validateDecision } from '../docs/schema.js'; import { applyDecision, localParse, parseDate } from '../docs/local.js';
 import { findSpot, settle, overlap } from '../docs/grid.js'; import { matches } from './check.js'; import { decide, server } from '../server/server.js';
 const g = JSON.parse(readFileSync(new URL('./golden.json', import.meta.url)));
 
@@ -42,19 +42,29 @@ test('ızgara: çakışma kalmaz, sabit kutu yerinde durur', () => {
   const out = bs.map(b => ({ ...b, ...pos.get(b.id) })); assert.deepEqual(pos.get('b'), { x: 2, y: 1 });
   for (const a of out) for (const b of out) assert.equal(overlap(a, b), false); assert.deepEqual(findSpot([bs[0]], 4, 2), { x: 4, y: 0 });
 });
-test('sunucu: Gemini hataları güvenli mesaja çevrilir', async t => {
-  const real = globalThis.fetch; t.after(() => { globalThis.fetch = real; });
-  const reply = (body, status = 200) => { globalThis.fetch = async () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status }); };
-  const wrap = o => ({ candidates: [{ content: { parts: [{ text: typeof o === 'string' ? o : JSON.stringify(o) }] } }] });
-  const ask = () => decide({ text: 'x', now: g.now }, 'test');
-  reply(wrap({ action: 'create', reply: 'ok', box: { type: 'note', title: 'N', text: 'a' } })); assert.equal((await ask()).box.type, 'note');
-  reply(wrap('bozuk {')); await assert.rejects(ask, { status: 502 });
-  reply(wrap({ action: 'create', reply: '', box: { type: 'iframe', title: 'x' } })); await assert.rejects(ask, { status: 422 });
-  reply('kota', 429); await assert.rejects(ask, { status: 429 }); reply('x', 500); await assert.rejects(ask, { status: 502 });
-  let n = 0; globalThis.fetch = async () => ++n < 2 ? new Response('yoğun', { status: 503 }) : new Response(JSON.stringify(wrap({ action: 'create', reply: 'ok', box: { type: 'note', title: 'N', text: 'a' } })));
-  assert.equal((await ask()).box.type, 'note'); assert.equal(n, 2);
-  globalThis.fetch = async () => { throw new DOMException('t', 'TimeoutError'); }; await assert.rejects(ask, { status: 504 });
+const ans = (o, conf = 0.95) => ({ answers: Object.fromEntries(Object.entries({ action: 'create', type: 'note', color: 'none', ...o }).map(([k, choice]) => [k, { type: 'choice', choice, confidence: conf }])) });
+test('sunucu: karar modeli yalnızca sunulan seçenekleri döndürebilir, hatalar güvenli', async t => {
+  const real = globalThis.fetch; t.after(() => { globalThis.fetch = real; }); let sent;
+  const reply = (body, status = 200) => { globalThis.fetch = async (u, o) => { sent = { u, ...JSON.parse(o.body) }; return new Response(typeof body === 'string' ? body : JSON.stringify(body), { status }); }; };
+  const ask = boxes => decide({ text: 'x', boxes }, 'test');
+  reply(ans({ type: 'heading' })); assert.equal((await ask()).type, 'heading'); assert.match(sent.u, /v1beta\/decisions$/); assert.equal(sent.model, 'gemini-decision-2'); assert.equal(sent.questions.target, undefined);
+  reply(ans({ action: 'update', target: 'k1', change: 'bigger' })); assert.equal((await ask([{ id: 'k1', type: 'note', title: 'N' }])).target, 'k1'); assert.deepEqual(Object.keys(sent.questions.target.criteria), ['none', 'k1']);
+  reply(ans({ type: 'iframe' })); await assert.rejects(() => ask(), { status: 422 }); reply('bozuk {'); await assert.rejects(() => ask(), { status: 422 });
+  reply('kota', 429); await assert.rejects(() => ask(), { status: 429 }); reply('x', 500); await assert.rejects(() => ask(), { status: 502 });
+  let n = 0; globalThis.fetch = async () => ++n < 2 ? new Response('yoğun', { status: 503 }) : new Response(JSON.stringify(ans({}))); assert.equal((await ask()).type, 'note'); assert.equal(n, 2);
+  globalThis.fetch = async () => { throw new DOMException('t', 'TimeoutError'); }; await assert.rejects(() => ask(), { status: 504 });
   await assert.rejects(() => decide({ text: 'x' }, ''), { status: 503 });
+});
+test('karar → kutu: alanları kod çıkarır', () => {
+  const D = (o, c = 0.9) => ({ action: 'create', type: 'note', color: 'none', target: 'none', change: 'content', confidence: { action: c, type: c, color: c }, ...o });
+  for (const [text, type, want] of [['üstte kocaman adım yazsın: Ceyda', 'heading', { title: 'Ceyda' }], ['15 Ocakta finalim var ne kadar kaldı', 'countdown', { target: '2027-01-15T09:00' }], ["Ankara'da yağmur yağacak mı", 'weather', { city: 'Ankara' }], ['yarın dişçiye git', 'note', { text: 'yarın dişçiye git' }], ['süt, ekmek, yumurta almam lazım', 'todo', {}], ['45 dakika odaklanacağım', 'timer', { minutes: 45 }], ['tezin %60 kadarı bitti', 'progress', { percent: 60 }]]) {
+    const v = validateDecision(applyDecision(D({ type }), text, { now: g.now })); assert.equal(v.ok, true, text); assert.equal(v.box.type, type); for (const k in want) assert.equal(v.box[k], want[k], text);
+  }
+  for (const c of g.cases) { const v = validateDecision(applyDecision(D({ type: c.expect.type }), c.intent, { now: g.now })); assert.ok(v.ok && matches(v.box, c.expect), c.intent + JSON.stringify(v)); }
+  assert.equal(applyDecision(D({}, 0.3), 'x').action, 'none');
+  const boxes = [{ id: 'k1', type: 'heading', title: 'Başlık', color: 'beyaz', w: 6, h: 2 }];
+  assert.deepEqual(applyDecision(D({ action: 'update', target: 'k1', change: 'color', color: 'mavi' }), 'x', { boxes }).box, { color: 'mavi' });
+  assert.equal(applyDecision(D({ action: 'update', target: 'k1', change: 'bigger' }), 'x', { boxes }).box.w, 8); assert.deepEqual(applyDecision(D({ action: 'update', target: 'k1', change: 'top' }), 'x', { boxes }).dirs, ['top']); assert.equal(applyDecision(D({ action: 'delete', target: 'k1' }), 'x', { boxes }).id, 'k1');
 });
 test('sunucu: yalnızca izinli kaynak ve geçerli istek', async t => {
   await new Promise(r => server.listen(0, r)); t.after(() => server.close()); const u = `http://localhost:${server.address().port}`;

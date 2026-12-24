@@ -1,52 +1,46 @@
-// Tuval API: Gemini anahtarını gizli tutar, niyeti doğrulanmış kutu tanımına çevirir.
+// Tuval API: Gemini anahtarını gizli tutar, isteği karar modeline sorar.
 // Hiçbir şey saklamaz. Bağımlılığı yoktur (Node 20.12+).
 import http from 'node:http';
 import { pathToFileURL } from 'node:url';
-import { RESPONSE_SCHEMA, validateDecision } from '../docs/schema.js';
-import { SYSTEM } from './prompt.js';
+import { CATALOG } from '../docs/schema.js';
+import { buildQuestions } from './questions.js';
 
 try { process.loadEnvFile(new URL('../.env', import.meta.url)); } catch {}
 const PORT = process.env.PORT || 3000;
-const MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+const MODEL = process.env.DECISION_MODEL || 'gemini-decision-2';
 const ORIGINS = (process.env.ALLOWED_ORIGINS || 'http://localhost:8080').split(',').map(s => s.trim());
-const TIMEOUT = 13000, RETRY = [500, 502, 503, 504], PER_MINUTE = 20;
+const TIMEOUT = 9000, RETRY = [500, 502, 503, 504], PER_MINUTE = 20;
 
 class ApiError extends Error { constructor(status, message) { super(message); this.status = status; } }
 
-export async function decide({ text, boxes = [], targetId = null, now }, key = process.env.GEMINI_API_KEY) {
+/** Gemini Decision 2'ye sorar; yalnızca sunulan seçeneklerden oluşan bir karar döndürür. */
+export async function decide({ text, boxes = [], targetId = null }, key = process.env.GEMINI_API_KEY) {
   if (!key) throw new ApiError(503, 'Sunucuda Gemini anahtarı tanımlı değil.');
-  const prompt = `Şimdi: ${now}\nHedef kutu id: ${targetId || 'yok'}\nTuvaldeki kutular: ${JSON.stringify(boxes)}\n\nKullanıcının isteği: ${text}`;
-  let r;
+  const questions = buildQuestions(boxes);
+  const input = `Tuvaldeki kutular: ${boxes.map(b => `[${b.id}] ${CATALOG[b.type].name} "${b.title}"`).join(', ') || 'yok, tuval boş'}\nKullanıcının seçtiği kutu: ${targetId || 'yok'}\n\nKullanıcının isteği: ${text}`;
   const signal = AbortSignal.timeout(TIMEOUT); // bütün denemeler için toplam süre
-  const call = () => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(MODEL)}:generateContent`, {
-      method: 'POST', signal,
-      headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM }] },
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0, maxOutputTokens: 2048, responseMimeType: 'application/json', responseJsonSchema: RESPONSE_SCHEMA },
-      }),
-    });
+  const call = () => fetch('https://generativelanguage.googleapis.com/v1beta/decisions', {
+    method: 'POST', signal, headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ model: MODEL, input, questions }),
+  });
+  let r;
   try {
     r = await call();
-    // Gemini yoğunken geçici 5xx dönebiliyor: kısa arayla en fazla iki kez daha dene
-    for (const wait of [500, 1200]) if (RETRY.includes(r.status)) { console.warn('Gemini', r.status, 'yeniden deneniyor'); await new Promise(ok => setTimeout(ok, wait)); r = await call(); }
+    for (const wait of [300, 900]) if (RETRY.includes(r.status)) { console.warn('Gemini', r.status, 'yeniden deneniyor'); await new Promise(ok => setTimeout(ok, wait)); r = await call(); }
   } catch (e) {
-    throw new ApiError(504, e.name === 'TimeoutError' ? 'Yapay zekâ zamanında yanıt vermedi.' : 'Yapay zekâya bağlanılamadı.');
+    throw new ApiError(504, e.name === 'TimeoutError' ? 'Karar modeli zamanında yanıt vermedi.' : 'Karar modeline bağlanılamadı.');
   }
   if (!r.ok) {
     console.error('Gemini', r.status, (await r.text().catch(() => '')).slice(0, 300));
-    throw r.status === 429 ? new ApiError(429, 'Ücretsiz yapay zekâ kotası doldu, biraz sonra yeniden dene.') : new ApiError(502, 'Yapay zekâ servisi hata verdi.');
+    throw r.status === 429 ? new ApiError(429, 'Ücretsiz yapay zekâ kotası doldu, biraz sonra yeniden dene.') : new ApiError(502, `Karar modeli hata verdi (${r.status}).`);
   }
-  let raw;
-  try {
-    const data = await r.json();
-    raw = JSON.parse((data.candidates?.[0]?.content?.parts || []).filter(p => !p.thought).map(p => p.text || '').join(''));
-  } catch { throw new ApiError(502, 'Yapay zekânın yanıtı okunamadı.'); }
-  const v = validateDecision(raw, boxes);
-  if (!v.ok) throw new ApiError(422, `Yapay zekâ geçersiz bir kutu tarif etti (${v.error}).`);
-  const { ok, ...decision } = v;
-  return decision;
+  let answers; try { answers = (await r.json()).answers; } catch {}
+  const out = { model: MODEL, confidence: {} };
+  for (const [k, q] of Object.entries(questions)) {
+    const a = answers?.[k];
+    if (!a || !Object.hasOwn(q.criteria, a.choice)) throw new ApiError(422, 'Karar modelinden geçersiz bir yanıt geldi.');
+    out[k] = a.choice; out.confidence[k] = Number(a.confidence) || 0;
+  }
+  return out;
 }
 
 const hits = new Map();
@@ -80,9 +74,8 @@ export const server = http.createServer(async (req, res) => {
     if (limited(ip)) return send(429, { error: 'Çok hızlı gidiyorsun, bir dakika sonra yeniden dene.' });
     const b = await readBody(req);
     if (typeof b?.text !== 'string' || !b.text.trim() || b.text.length > 1000) throw new ApiError(400, 'İstek boş ya da çok uzun.');
-    const boxes = Array.isArray(b.boxes) ? b.boxes.slice(0, 60).filter(x => x && typeof x === 'object') : [];
-    const now = /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(b.now) ? b.now : new Date().toISOString().slice(0, 16);
-    send(200, await decide({ text: b.text.trim(), boxes, targetId: typeof b.targetId === 'string' ? b.targetId.slice(0, 40) : null, now }));
+    const boxes = Array.isArray(b.boxes) ? b.boxes.slice(0, 60).filter(x => x && typeof x.id === 'string' && /^[\w-]{1,40}$/.test(x.id) && x.id !== 'none' && Object.hasOwn(CATALOG, x.type) && typeof x.title === 'string') : [];
+    send(200, await decide({ text: b.text.trim(), boxes, targetId: typeof b.targetId === 'string' ? b.targetId.slice(0, 40) : null }));
   } catch (e) {
     if (!(e instanceof ApiError)) console.error(e);
     if (!res.headersSent) send(e.status || 500, { error: e instanceof ApiError ? e.message : 'Sunucuda beklenmeyen bir hata oldu.' });

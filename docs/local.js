@@ -1,5 +1,5 @@
 // Komut motoru. Net komutları ("başlığı mavi yap", "listeye süt ekle", "bunu sil") anında ve
-// her seferinde aynı biçimde uygular; serbest istekler yapay zekâya gider. Yapay zekâ yoksa
+// her seferinde aynı biçimde uygular; serbest istekler Gemini Decision'a gider. Yapay zekâ yoksa
 // aynı motor "basit mod" olarak çalışır. sure: true → yapay zekâya sormaya gerek yok.
 import { CATALOG, DEFAULTS } from './schema.js';
 const MONTHS = ['ocak', 'şubat', 'mart', 'nisan', 'mayıs', 'haziran', 'temmuz', 'ağustos', 'eylül', 'ekim', 'kasım', 'aralık'];
@@ -150,17 +150,47 @@ export function localParse(text, { boxes = [], targetId = null, lastId = null, a
   return create(text, t, now);
 }
 
-function create(text, t, now) {
+// ---------- Karar modeli ----------
+const CITIES = 'İstanbul Ankara İzmir Bursa Antalya Adana Konya Gaziantep Mersin Kayseri Eskişehir Samsun Trabzon Erzurum Diyarbakır Şanlıurfa Malatya Van Denizli Sakarya Kocaeli Muğla Bodrum Çanakkale Edirne Tekirdağ Balıkesir Manisa Aydın Hatay Rize Ordu Sivas Mardin Isparta Bolu Londra Paris Berlin Madrid Roma Amsterdam Tokyo Dubai Moskova'.split(' ');
+const PHRASE = { bigger: 'büyüt', smaller: 'küçült', progress_on: 'ilerleme çubuğu ekle', progress_off: 'ilerleme çubuğunu kaldır', duplicate: 'kopyala' };
+const MIN = 0.45; // modelin bundan az emin olduğu kararlar uygulanmaz
+const pct = n => '%' + Math.round(n * 100);
+/** Gemini Decision'ın seçimlerini (action, type, target, change, color) uygulanacak işleme çevirir. Alanları kod çıkarır. */
+export function applyDecision(d, text, { boxes = [], targetId = null, lastId = null, now = isoLocal(new Date()) } = {}) {
+  const t = lower(text), c = d.confidence || {};
+  if (d.action === 'create' && !Object.hasOwn(CATALOG, d.type)) throw new Error('Karar modelinden geçersiz bir yanıt geldi.');
+  if (d.action === 'none' || !(c.action >= MIN)) return none(HELP);
+  if (d.action === 'create') {
+    if (!(c.type >= MIN)) return none(`Hangi kutuyu istediğinden emin olamadım (en yakını ${CATALOG[d.type].name}, ${pct(c.type)}). Biraz daha açık yazar mısın?`);
+    const r = create(text, t, now, d.type);
+    if (d.color !== 'none' && c.color >= 0.6) r.box.color = d.color;
+    return { ...r, sure: false, notice: `Gemini Decision: ${CATALOG[d.type].name} (${pct(c.type)} emin)` };
+  }
+  const b = boxes.find(x => x.id === targetId) || boxes.find(x => x.id === d.target) || boxes.find(x => x.id === lastId);
+  if (!b) return none('Hangi kutudan söz ettiğini bulamadım. Kutunun adını yazar mısın?');
+  if (d.action === 'delete') return { action: 'delete', id: b.id, reply: '' };
+  const up = box => ({ action: 'update', id: b.id, box, reply: '' }), v = valueIn(text);
+  if (d.change === 'color') return d.color !== 'none' ? up({ color: d.color }) : none('Hangi rengi istediğini anlayamadım.');
+  if (['left', 'right', 'top', 'bottom', 'center'].includes(d.change)) return { action: 'move', id: b.id, dirs: [d.change], sure: true };
+  if (PHRASE[d.change]) return editBox(PHRASE[d.change], PHRASE[d.change], b, '', now) || none(HELP);
+  if (d.change === 'title' && v) return up({ title: v.slice(0, 80) });
+  if (d.change === 'add_item' && b.type === 'todo') { const m = /(?:listeye|listeme|yapılacaklara|görevlere)?\s*(.+?)\s+(?:ekle|yaz|koy)/iu.exec(text); if (m) return up({ items: [...b.items, ...splitItems(m[1]).map(x => ({ t: x, done: false }))].slice(0, 50) }); }
+  const ch = v && setContent(b, v, now) || (['countdown', 'progress', 'timer', 'chart', 'link', 'clock'].includes(b.type) && setContent(b, text, now));
+  return ch ? up(ch) : { action: 'focus', id: b.id, reply: `“${b.title}” seçili. ${HINT[b.type]}`, sure: true };
+}
+
+function create(text, t, now, forced) {
+  const is = (type, re) => forced ? forced === type : re.test(t);
   const after = text.includes(':') && !/^\S*https?:/i.test(text) ? text.slice(text.indexOf(':') + 1).trim() : '';
   const bare = t.split(/\s+/).length <= 3 && MAKE.test(t); // "title ekle", "bir liste koy"
   const mk = (box, reply) => ({ action: 'create', box, reply, ...(bare ? { sure: true } : {}) });
   const c = colorOf(after ? t.slice(0, t.indexOf(':')) : t), color = c ? { color: c } : {}; let m;
-  if (/https?:\/\/\S+/i.test(text)) { const url = urlOf(text); return mk({ type: 'link', title: hostOf(url), url, ...color }, 'Bağlantı kutusu hazır.'); }
-  if (ALIAS.heading.test(t) && !/geri ?say|grafi|yapılacak/.test(t)) {
+  if (is('link', /https?:\/\/\S+/i) && urlOf(text)) { const url = urlOf(text); return mk({ type: 'link', title: hostOf(url), url, ...color }, 'Bağlantı kutusu hazır.'); }
+  if (forced ? forced === 'heading' : ALIAS.heading.test(t) && !/geri ?say|grafi|yapılacak/.test(t)) {
     const quoted = /["“”](.+?)["“”]/.exec(text), named = /^(.+?)\s+(?:diye|yazan|adında)\s/iu.exec(text), title = (after || quoted?.[1] || named?.[1] || '').trim().slice(0, 80);
     return mk({ type: 'heading', title: title || 'Başlık', ...color }, title ? 'Başlık hazır.' : 'Başlık hazır. “başlığı Merhaba yap” diyerek değiştirebilirsin.');
   }
-  if (/geri ?say|kaç gün|countdown/.test(t)) {
+  if (is('countdown', /geri ?say|kaç gün|countdown/)) {
     const target = parseDate(text, now);
     let title = after && !/^\d/.test(after) ? after : text;
     title = title.replace(/\d{1,2}[./]\d{1,2}[./]\d{4}|saat\s*\d{1,2}([:.]\d{2})?|\d{1,2}[:.]\d{2}/gi, '')
@@ -169,21 +199,21 @@ function create(text, t, now) {
       .replace(/geri ?say\S*|countdown|kaç gün.*$|için|ekle\S*|koy\S*|yap\S*|bir(?=\s|$)|oluştur\S*/giu, '').replace(/[:,.]/g, ' ').replace(/\s+/g, ' ').trim().replace(/([ıiuü])m[ae]$/u, '$1');
     return mk({ type: 'countdown', title: cap(title).slice(0, 60) || 'Geri sayım', ...(target ? { target } : {}), ...color }, target ? 'Geri sayım hazır.' : 'Geri sayım hazır. Tarihini kutudan seçebilir ya da yazabilirsin.');
   }
-  if (ALIAS.weather.test(t)) {
+  if (is('weather', ALIAS.weather)) {
     const city = text.split(/\s+/).filter(w => !/^(hava\S*|durumu?\S*|bugün\S*|yarın\S*|için|ekle\S*|göster\S*|koy\S*|nasıl\S*|bana|bir|kutusu\S*)[?.!]*$/iu.test(w)).join(' ').replace(/['’]\S+/g, '').replace(/[?.!:]/g, '').trim();
-    const name = cap(city) || 'İstanbul';
-    return mk({ type: 'weather', title: `${name} hava durumu`, city: name, ...color }, city ? 'Hava durumu kutusu hazır.' : 'İstanbul için hazırladım. “havayı Ankara yap” diyerek değiştirebilirsin.');
+    const known = CITIES.find(c => t.includes(lower(c))), name = known || (forced ? '' : cap(city)) || 'İstanbul';
+    return mk({ type: 'weather', title: `${name} hava durumu`, city: name, ...color }, known || city ? 'Hava durumu kutusu hazır.' : 'İstanbul için hazırladım. “havayı Ankara yap” diyerek değiştirebilirsin.');
   }
-  if (ALIAS.chart.test(t)) {
+  if (is('chart', ALIAS.chart)) {
     const p = points(after);
     return mk({ type: 'chart', title: 'Grafik', ...DEFAULTS.chart, chartType: /çizgi/.test(t) ? 'line' : 'bar', ...(p || {}), ...color }, p ? 'Grafik hazır.' : 'Örnek veriyle hazırladım. “grafiği değiştir: Pzt 3, Sal 5” diyerek kendi verini yaz.');
   }
-  if (ALIAS.timer.test(t)) { m = /(\d{1,3})/.exec(t); return mk({ type: 'timer', title: /pomodoro/.test(t) ? 'Pomodoro' : 'Zamanlayıcı', minutes: m ? Math.max(1, Math.min(600, +m[1])) : 25, ...color }, 'Zamanlayıcı hazır.'); }
-  if (ALIAS.progress.test(t)) { m = /%\s*(\d{1,3})|(\d{1,3})\s*%|yüzde\s*(\d{1,3})|:\s*(\d{1,3})/.exec(t); return mk({ type: 'progress', title: 'İlerleme', percent: m ? Math.min(100, +(m[1] || m[2] || m[3] || m[4])) : 50, ...color }, 'İlerleme kutusu hazır.'); }
-  if (ALIAS.todo.test(t)) return mk({ type: 'todo', title: /alışveriş/.test(t) ? 'Alışveriş listesi' : /bugün/.test(t) ? 'Bugün yapılacaklar' : 'Yapılacaklar', items: splitItems(after).map(x => ({ t: x, done: false })), ...color }, 'Liste hazır.');
-  if (ALIAS.note.test(t)) return mk({ type: 'note', title: 'Not', text: after || DEFAULTS.note.text, ...color }, 'Not hazır.');
-  if (ALIAS.stat.test(t)) { m = /([\d.,]+)\s*(tl|₺|\$|€)?/.exec(after || t); return mk({ type: 'stat', title: /bütçe/.test(t) ? 'Bütçe' : /skor/.test(t) ? 'Skor' : 'Sayı', value: m?.[1] || '0', ...(m?.[2] ? { unit: m[2] === 'tl' ? '₺' : m[2] } : {}), ...color }, 'Sayı kutusu hazır.'); }
-  if (ALIAS.link.test(t)) return mk({ type: 'link', title: 'Bağlantı', url: urlOf(after) || DEFAULTS.link.url, ...color }, 'Bağlantı hazır. “linki github.com yap” diyerek adresini değiştirebilirsin.');
-  if (ALIAS.clock.test(t)) { const k = Object.keys(ZONES).find(z => t.includes(z)); return mk({ type: 'clock', title: k ? cap(k) : 'Saat', timezone: ZONES[k] || 'Europe/Istanbul', ...color }, 'Saat hazır.'); }
+  if (is('timer', ALIAS.timer)) { m = /(\d{1,3})/.exec(t); return mk({ type: 'timer', title: /pomodoro/.test(t) ? 'Pomodoro' : 'Zamanlayıcı', minutes: m ? Math.max(1, Math.min(600, +m[1])) : 25, ...color }, 'Zamanlayıcı hazır.'); }
+  if (is('progress', ALIAS.progress)) { m = /%\s*(\d{1,3})|(\d{1,3})\s*%|yüzde\s*(\d{1,3})|:\s*(\d{1,3})/.exec(t); return mk({ type: 'progress', title: 'İlerleme', percent: m ? Math.min(100, +(m[1] || m[2] || m[3] || m[4])) : 50, ...color }, 'İlerleme kutusu hazır.'); }
+  if (is('todo', ALIAS.todo)) return mk({ type: 'todo', title: /alışveriş/.test(t) ? 'Alışveriş listesi' : /bugün/.test(t) ? 'Bugün yapılacaklar' : 'Yapılacaklar', items: splitItems(after || (forced && text.includes(',') ? text : '')).map(x => ({ t: x, done: false })), ...color }, 'Liste hazır.');
+  if (is('note', ALIAS.note)) return mk({ type: 'note', title: 'Not', text: after || (forced && !/(^|\s)not\s+ekle|yazı ekle|metin ekle/.test(t) ? text : DEFAULTS.note.text), ...color }, 'Not hazır.');
+  if (is('stat', ALIAS.stat)) { m = /([\d.,]+)\s*(tl|₺|\$|€)?/.exec(after || t); return mk({ type: 'stat', title: /bütçe/.test(t) ? 'Bütçe' : /skor/.test(t) ? 'Skor' : 'Sayı', value: m?.[1] || '0', ...(m?.[2] ? { unit: m[2] === 'tl' ? '₺' : m[2] } : {}), ...color }, 'Sayı kutusu hazır.'); }
+  if (is('link', ALIAS.link)) return mk({ type: 'link', title: 'Bağlantı', url: urlOf(after) || DEFAULTS.link.url, ...color }, 'Bağlantı hazır. “linki github.com yap” diyerek adresini değiştirebilirsin.');
+  if (is('clock', ALIAS.clock)) { const k = Object.keys(ZONES).find(z => t.includes(z)); return mk({ type: 'clock', title: k ? cap(k) : 'Saat', timezone: ZONES[k] || 'Europe/Istanbul', ...color }, 'Saat hazır.'); }
   return none(HELP);
 }
