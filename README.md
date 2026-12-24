@@ -89,9 +89,17 @@ npm run web             # ikinci terminalde, arayüz: http://localhost:8080
 |---|---|---|
 | Birim: şema, golden set (basit mod), ızgara, sunucu hataları | `npm test` | 25/25 |
 | Tarayıcı: Z1–Z7 ve Z9 akışları, mobil, snapshot | `npx playwright install chromium && npm run test:e2e` | 8/8 |
-| Golden set, gerçek model | `npm run test:golden -- https://tuval-api-ceyylmz.onrender.com` | _canlı sonuç_ |
+| Golden set, gerçek model | `npm run test:golden -- https://tuval-api-ceyylmz.onrender.com` | 12/12 |
 
 `tests/golden.json` 12 niyet ve beklenen kutu tanımını içerir. Tarayıcı testlerinde yapay zekâ ve hava durumu yanıtları sahtedir. Model ve sorular sabittir; golden testi her isteği iki kez sorup kararları karşılaştırır. 
+
+
+
+**Canlı karar sonucu** (24 Aralık 2026, canlı siteden, her niyet bir kez):
+
+- Golden set: 12/12 doğru tip, beklenen alanların tamamı doğru. Tip kararlarında güven %94–99, yanıtlar 0,35–0,76 saniye.
+- Serbest cümleler: "Ankara'da yağmur yağacak mı" → hava durumu (Ankara); "finali biraz daha büyük görmek istiyorum" → var olan geri sayımı büyüttü.
+- Bilinen zayıflık: "bana şiir oku" isteğini reddetmek yerine not olarak önerdi (işlem güveni %61). Kullanıcı "Hayır" diyerek geçebilir.
 
 Snapshot Linux'ta alındı; başka sistemde önce `npx playwright test --update-snapshots` çalıştır.
 
