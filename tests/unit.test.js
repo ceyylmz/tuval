@@ -44,6 +44,8 @@ test('sunucu: Gemini hataları güvenli mesaja çevrilir', async t => {
   reply(wrap('bozuk {')); await assert.rejects(ask, { status: 502 });
   reply(wrap({ action: 'create', reply: '', box: { type: 'iframe', title: 'x' } })); await assert.rejects(ask, { status: 422 });
   reply('kota', 429); await assert.rejects(ask, { status: 429 }); reply('x', 500); await assert.rejects(ask, { status: 502 });
+  let n = 0; globalThis.fetch = async () => ++n < 2 ? new Response('yoğun', { status: 503 }) : new Response(JSON.stringify(wrap({ action: 'create', reply: 'ok', box: { type: 'note', title: 'N', text: 'a' } })));
+  assert.equal((await ask()).box.type, 'note'); assert.equal(n, 2);
   globalThis.fetch = async () => { throw new DOMException('t', 'TimeoutError'); }; await assert.rejects(ask, { status: 504 });
   await assert.rejects(() => decide({ text: 'x' }, ''), { status: 503 });
 });

@@ -87,7 +87,7 @@ const R = {
     b.values.forEach((v, i) => {
       s.append(b.chartType === 'line' ? svg('circle', { cx: x(i), cy: y(v), r: 4, fill: '#ff6f59' })
         : svg('rect', { x: x(i) - step * .34, width: step * .68, y: Math.min(y(v), y(0)), height: Math.max(1, Math.abs(y(v) - y(0))), rx: 3, fill: '#ff6f59' }));
-      if (n <= 12) { s.append(svg('text', { x: x(i), y: Math.min(y(v), y(0)) - 6, 'text-anchor': 'middle' }, v + (b.unit || ''))); }
+      if (n <= 12) { s.append(svg('text', { x: x(i), y: Math.min(y(v), y(0)) - 6, 'text-anchor': 'middle' }, v + (b.unit ? (b.unit.length > 1 ? ' ' : '') + b.unit : ''))); }
       if (n <= 12 || i % 3 === 0) s.append(svg('text', { x: x(i), y: H - 6, 'text-anchor': 'middle' }, b.labels[i].slice(0, n > 7 ? 4 : 8)));
     });
     body.append(s);

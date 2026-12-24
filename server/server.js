@@ -9,7 +9,7 @@ try { process.loadEnvFile(new URL('../.env', import.meta.url)); } catch {}
 const PORT = process.env.PORT || 3000;
 const MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const ORIGINS = (process.env.ALLOWED_ORIGINS || 'http://localhost:8080').split(',').map(s => s.trim());
-const TIMEOUT = 12000, PER_MINUTE = 20;
+const TIMEOUT = 13000, RETRY = [500, 502, 503, 504], PER_MINUTE = 20;
 
 class ApiError extends Error { constructor(status, message) { super(message); this.status = status; } }
 
@@ -17,9 +17,9 @@ export async function decide({ text, boxes = [], targetId = null, now }, key = p
   if (!key) throw new ApiError(503, 'Sunucuda Gemini anahtarı tanımlı değil.');
   const prompt = `Şimdi: ${now}\nHedef kutu id: ${targetId || 'yok'}\nTuvaldeki kutular: ${JSON.stringify(boxes)}\n\nKullanıcının isteği: ${text}`;
   let r;
-  try {
-    r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(MODEL)}:generateContent`, {
-      method: 'POST', signal: AbortSignal.timeout(TIMEOUT),
+  const signal = AbortSignal.timeout(TIMEOUT); // bütün denemeler için toplam süre
+  const call = () => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(MODEL)}:generateContent`, {
+      method: 'POST', signal,
       headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: SYSTEM }] },
@@ -27,6 +27,10 @@ export async function decide({ text, boxes = [], targetId = null, now }, key = p
         generationConfig: { temperature: 0, maxOutputTokens: 2048, responseMimeType: 'application/json', responseJsonSchema: RESPONSE_SCHEMA },
       }),
     });
+  try {
+    r = await call();
+    // Gemini yoğunken geçici 5xx dönebiliyor: kısa arayla en fazla iki kez daha dene
+    for (const wait of [500, 1200]) if (RETRY.includes(r.status)) { console.warn('Gemini', r.status, 'yeniden deneniyor'); await new Promise(ok => setTimeout(ok, wait)); r = await call(); }
   } catch (e) {
     throw new ApiError(504, e.name === 'TimeoutError' ? 'Yapay zekâ zamanında yanıt vermedi.' : 'Yapay zekâya bağlanılamadı.');
   }
