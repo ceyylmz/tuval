@@ -145,7 +145,9 @@ async function submit(text) {
   try {
     let v;
     if (aiReady) {
-      try { v = validateDecision(await call('/api/intent', req, 15000), ctx); if (!v.ok) throw new Error('Yapay zekâ geçersiz bir kutu tarif etti.'); }
+      try { v = validateDecision(await call('/api/intent', req, 15000), ctx); if (!v.ok) throw new Error('Yapay zekâ geçersiz bir kutu tarif etti.');
+        // Model kararsız kalırsa ama kurallar isteği net anlıyorsa kuralların kararını kullan
+        if (v.action === 'none') { const l = validateDecision(localParse(text, req), ctx); if (l.ok && l.action !== 'none') v = l; } }
       catch (e) { v = null; note = e.message; }
     }
     if (!v) { v = validateDecision(localParse(text, { ...req, boxes: ctx }), ctx); if (!v.ok) throw new Error(v.error); }

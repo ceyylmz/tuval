@@ -72,7 +72,7 @@ npm run web             # ikinci terminalde, arayüz: http://localhost:8080
 | Test | Komut | Sonuç |
 |---|---|---|
 | Birim: şema, golden set (basit mod), ızgara, sunucu hataları | `npm test` | 21/21 |
-| Tarayıcı: Z1–Z7 ve Z9 akışları, mobil, snapshot | `npx playwright install chromium && npm run test:e2e` | 6/6 |
+| Tarayıcı: Z1–Z7 ve Z9 akışları, mobil, snapshot | `npx playwright install chromium && npm run test:e2e` | 7/7 |
 | Golden set, gerçek model | `npm run test:golden -- https://tuval-api-ceyylmz.onrender.com` | Tip doğruluğu 19/20 |
 
 `tests/golden.json` 12 niyet ve beklenen kutu tanımını içerir. Tarayıcı testlerinde yapay zekâ ve hava durumu yanıtları sahtedir. Model, istek, şema ve `temperature: 0` sabittir; model yine de birebir aynı çıktıyı garanti etmez, bu yüzden golden testi her isteği iki kez sorup karşılaştırır. 

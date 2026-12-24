@@ -60,6 +60,10 @@ test('başlık: eklenir, yerinde yazılır, kalıcıdır', async ({ page }) => {
   await setup(page); await login(page); await add(page, 'title ekle'); await page.getByLabel('Başlık metni').fill('Ceyda’nın tuvali'); await add(page, 'liste ekle');
   await page.reload(); await expect(page.getByLabel('Başlık metni')).toHaveValue('Ceyda’nın tuvali'); await page.screenshot({ path: '/tmp/baslik.png' });
 });
+test('yapay zekâ kararsız kalırsa kurallar devreye girer', async ({ page }) => {
+  await setup(page, r => json(r, { action: 'none', reply: 'Bunu yapamam.' })); await login(page); await expect(page.locator('#ai')).toHaveText('Yapay zekâ hazır');
+  await add(page, 'title ekle'); await expect(box(page, 'heading')).toHaveCount(1); await say(page, 'nasılsın'); await expect(page.locator('#toast')).toContainText('Bunu yapamam');
+});
 test('bozuk kayıt ve dar ekran', async ({ page }) => {
   await setup(page); await login(page); await add(page, 'Not: a'); await add(page, 'saat koy');
   await page.evaluate(() => { const k = 'tuval:canvas:ceyda', b = JSON.parse(localStorage[k]); b.push({ type: 'x' }, null); localStorage[k] = JSON.stringify(b); });
