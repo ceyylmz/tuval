@@ -1,0 +1,16 @@
+{
+  "name": "tuval",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Niyetle şekillenen, AI-native kişisel tuval",
+  "scripts": {
+    "start": "node server/server.js",
+    "web": "node tests/static.js",
+    "test": "node --test tests/unit.test.js",
+    "test:golden": "node tests/golden-ai.js",
+    "test:e2e": "playwright test"
+  },
+  "engines": { "node": ">=20.12" },
+  "devDependencies": { "@playwright/test": "1.63.0" }
+}

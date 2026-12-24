@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://*.onrender.com http://localhost:3000 https://api.open-meteo.com https://geocoding-api.open-meteo.com; base-uri 'none'; form-action 'none'">
+<title>Tuval</title>
+<meta name="description" content="Boş başlar, sen istedikçe şekillenir.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='5' y='5' width='22' height='22' rx='6' fill='%230f3b33' stroke='%23ff6f59' stroke-width='4'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<section id="login" class="login" hidden>
+  <div class="hero"><div class="logo"><i></i>Tuval</div>
+    <h1>Boş başlar.<br>Sen istedikçe şekillenir.</h1>
+    <p>Ne görmek istediğini yaz ya da söyle. Tuval onu bir kutuya çevirsin, beğenirsen sakla.</p></div>
+  <form id="loginForm" class="card" novalidate>
+    <h2>Giriş</h2>
+    <label for="user">Kullanıcı adı</label><input id="user" autocomplete="username" maxlength="24" required>
+    <label for="pin">PIN (en az 4 hane)</label><input id="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="32" required>
+    <button class="primary" type="submit">Tuvalimi aç</button>
+    <p id="loginErr" class="err" role="alert"></p>
+    <p class="fine">İlk girişte tuvalin oluşturulur. Hesabın ve kutuların yalnızca bu tarayıcıda durur.</p>
+  </form>
+</section>
+
+<div id="app" hidden>
+  <header><div class="logo"><i></i>Tuval</div>
+    <span id="ai" class="ai" role="status"></span>
+    <span id="who" class="who"></span><button id="logout" class="ghost" type="button">Çıkış</button></header>
+  <main id="scroll"><div id="canvas" aria-label="Tuval"></div></main>
+  <div class="dock">
+    <div id="toast" class="toast" role="status" hidden><span></span><button type="button" hidden></button></div>
+    <div id="ask" class="ask" role="alertdialog" aria-labelledby="askQ" hidden>
+      <div><b id="askQ"></b><span id="askNote"></span></div>
+      <button id="no" class="ghost" type="button">Hayır</button><button id="yes" class="primary" type="button">Evet</button>
+    </div>
+    <div id="ideas" class="ideas"></div>
+    <form id="composer">
+      <button id="target" class="target" type="button" hidden></button>
+      <input id="msg" autocomplete="off" maxlength="1000" placeholder="Ne görmek istersin?" aria-label="İsteğin">
+      <button id="mic" class="icon" type="button" aria-label="Sesle söyle" hidden>🎙</button>
+      <button id="send" class="primary" type="submit">Gönder</button>
+    </form>
+  </div>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

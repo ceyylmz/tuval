@@ -1,0 +1,15 @@
+{
+  "now": "2026-12-24T12:00",
+  "cases": [
+    { "intent": "15 Ocak final sınavıma geri sayım koy", "expect": { "type": "countdown", "title": "Final sınavı", "target": "2027-01-15T09:00" } },
+    { "intent": "Final sınavıma geri sayım koy", "expect": { "type": "countdown" } },
+    { "intent": "Bugünkü yapılacaklarım: sunum, spor, market", "expect": { "type": "todo", "items": 3 } },
+    { "intent": "İstanbul hava durumu", "expect": { "type": "weather", "city": "İstanbul" } },
+    { "intent": "Not: Kütüphane kartını yenile", "expect": { "type": "note" } },
+    { "intent": "25 dakikalık pomodoro zamanlayıcı", "expect": { "type": "timer", "minutes": 25 } },
+    { "intent": "Haftalık çalışma saati grafiği: Pzt 3, Sal 5, Çar 2", "expect": { "type": "chart", "values": [3, 5, 2] } },
+    { "intent": "https://github.com/ceyylmz bağlantısını ekle", "expect": { "type": "link", "url": "https://github.com/ceyylmz" } },
+    { "intent": "Kitap okuma hedefim %40, ilerleme göster", "expect": { "type": "progress", "percent": 40 } },
+    { "intent": "Saat kaç, bir saat koy", "expect": { "type": "clock" } }
+  ]
+}
